@@ -1,41 +1,68 @@
-import { createContext, useContext, useState, useEffect } from 'react'
-import { getSession } from './auth.js'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { getSession, logout as authLogout, onAuthChange } from './auth.js'
 
 const AuthContext = createContext(null)
 
-/** Получить текущего пользователя (для SSR-совместимого initialState). */
-function getInitialState() {
-  const res = getSession()
-  if (res.ok) return { user: res.user, authenticated: true }
-  return { user: null, authenticated: false }
-}
+const SIGNED_OUT = { user: null, authenticated: false, loading: false }
 
+/**
+ * Сессия приложения.
+ * loading = true, пока восстанавливаем сессию (Supabase или localStorage).
+ * Компоненты не должны решать, где хранится сессия: это дело auth.js.
+ */
 export function AuthProvider({ children }) {
-  const [state, setState] = useState(getInitialState)
+  const [state, setState] = useState({
+    user: null,
+    authenticated: false,
+    loading: true,
+  })
 
-  // Слушаем изменения сессии из других вкладок
   useEffect(() => {
-    function onStorage(e) {
-      if (e.key === 'nautro.activeUserId') {
-        const res = getSession()
-        if (res.ok) {
-          setState({ user: res.user, authenticated: true })
-        } else {
-          setState({ user: null, authenticated: false })
+    let active = true
+
+    getSession()
+      .then((res) => {
+        if (!active) return
+        setState(
+          res.ok
+            ? { user: res.user, authenticated: true, loading: false }
+            : SIGNED_OUT
+        )
+      })
+      .catch((error) => {
+        console.error('[nautro auth]', error)
+        if (active) setState(SIGNED_OUT)
+      })
+
+    const unsubscribe = onAuthChange((user) => {
+      if (!active) return
+      setState((prev) => {
+        if (!user) return SIGNED_OUT
+
+        // Обновление токена приходит из метаданных, где у Google-пользователя
+        // имени ещё нет. Не откатываем уже выбранное имя обратно на заглушку.
+        if (prev.user?.id === user.id && prev.user.needsUsername === false && user.needsUsername) {
+          return { ...prev, loading: false }
         }
-      }
+
+        return { user, authenticated: true, loading: false }
+      })
+    })
+
+    return () => {
+      active = false
+      unsubscribe?.()
     }
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  function login(user) {
-    setState({ user, authenticated: true })
-  }
+  const login = useCallback((user) => {
+    setState({ user, authenticated: true, loading: false })
+  }, [])
 
-  function logout() {
-    setState({ user: null, authenticated: false })
-  }
+  const logout = useCallback(async () => {
+    await authLogout()
+    setState(SIGNED_OUT)
+  }, [])
 
   return (
     <AuthContext.Provider value={{ ...state, login, logout }}>

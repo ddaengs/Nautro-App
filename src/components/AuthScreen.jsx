@@ -1,20 +1,9 @@
 import { useState } from 'react'
-import { Button, Input, Paper, Stack, Text, Title } from '@mantine/core'
-import { hasLegacyData, login, register } from '../lib/auth.js'
+import { Button, Divider, Input, Paper, Stack, Text, Title } from '@mantine/core'
+import { login, register, signInWithGoogle } from '../lib/auth.js'
+import { isSupabaseConfigured } from '../lib/supabase.js'
 
-/** Показать текст о старых данных, если есть. */
-function legacyMessage() {
-  if (!hasLegacyData()) return null
-  try {
-    const raw = localStorage.getItem('nautro.evening.v1')
-    if (!raw) return null
-    const data = JSON.parse(raw)
-    if (!data || !Array.isArray(data.drinks) || data.drinks.length === 0) return null
-    return `У тебя остался вечер без аккаунта: ${data.drinks.length} напиток(ов). Перенести в новый профиль?`
-  } catch {
-    return null
-  }
-}
+const MIN_PASSWORD = isSupabaseConfigured ? 6 : 4
 
 export default function AuthScreen({ onSuccess }) {
   const [mode, setMode] = useState('login')
@@ -22,31 +11,42 @@ export default function AuthScreen({ onSuccess }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
-
-  const legacyMsg = legacyMessage()
+  const [googleLoading, setGoogleLoading] = useState(false)
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError(null)
     setLoading(true)
 
-    if (mode === 'register') {
-      const res = await register(username, password)
-      if (res.ok) {
-        onSuccess(res.user)
-      } else {
-        setError(res.error)
-      }
-    } else {
-      const res = await login(username, password)
-      if (res.ok) {
-        onSuccess(res.user)
-      } else {
-        setError(res.error)
-      }
-    }
+    try {
+      const res = mode === 'register'
+        ? await register(username, password)
+        : await login(username, password)
 
-    setLoading(false)
+      if (res.ok) {
+        onSuccess(res.user)
+      } else {
+        setError(res.error)
+      }
+    } catch {
+      setError('Не получилось. Проверь соединение и попробуй ещё раз.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleGoogle() {
+    setError(null)
+    setGoogleLoading(true)
+
+    try {
+      const res = await signInWithGoogle()
+      if (!res.ok) setError(res.error)
+    } catch {
+      setError('Не удалось открыть вход через Google.')
+    } finally {
+      setGoogleLoading(false)
+    }
   }
 
   return (
@@ -66,14 +66,8 @@ export default function AuthScreen({ onSuccess }) {
               {mode === 'register' ? 'Регистрация' : 'Вход'}
             </Title>
 
-            {legacyMsg && (
-              <Text fz={14} c="ink" ta="center" lh={1.4}>
-                {legacyMsg}
-              </Text>
-            )}
-
             {error && (
-              <Text c="#C83737" fz={14} fw={500} ta="center">
+              <Text c="#C83737" fz={14} fw={500} ta="center" role="alert">
                 {error}
               </Text>
             )}
@@ -103,7 +97,7 @@ export default function AuthScreen({ onSuccess }) {
               <Input
                 id="auth-password"
                 type="password"
-                placeholder="Не «1234», пожалуйста."
+                placeholder={MIN_PASSWORD === 6 ? 'Минимум 6 символов.' : 'Не «1234», пожалуйста.'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
@@ -114,7 +108,7 @@ export default function AuthScreen({ onSuccess }) {
               />
               <Text fz={12} c="secondary" mt={4}>
                 {mode === 'register'
-                  ? 'Минимум 4 символа. Это не защита, а приличие.'
+                  ? `Минимум ${MIN_PASSWORD} символов. Имя потом не изменить.`
                   : 'Введи пароль, под которым регистрировался.'}
               </Text>
             </div>
@@ -128,6 +122,23 @@ export default function AuthScreen({ onSuccess }) {
             >
               {mode === 'register' ? 'Зарегистрироваться' : 'Войти'}
             </Button>
+
+            {isSupabaseConfigured && (
+              <>
+                <Divider label="или" labelPosition="center" />
+                <Button
+                  fullWidth
+                  type="button"
+                  variant="default"
+                  size="md"
+                  h={52}
+                  loading={googleLoading}
+                  onClick={handleGoogle}
+                >
+                  Продолжить через Google
+                </Button>
+              </>
+            )}
 
             <Text ta="center" fz={14} c="secondary" lh={1.4}>
               {mode === 'register'
@@ -147,7 +158,9 @@ export default function AuthScreen({ onSuccess }) {
             </Text>
 
             <Text fz={12} c="secondary" ta="center" lh={1.4}>
-              Пароли не защищены: это mock, данные лежат в браузере. Не используй настоящие пароли.
+              {isSupabaseConfigured
+                ? 'Данные аккаунта хранятся в Supabase. Не используй настоящие пароли.'
+                : 'Локальный режим: данные лежат в этом браузере. Не используй настоящие пароли.'}
             </Text>
           </Stack>
         </Paper>

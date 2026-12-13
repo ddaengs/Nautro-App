@@ -1,138 +1,242 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActionIcon, Button, Group, Modal, SegmentedControl, Stack, Text, Title } from '@mantine/core'
+import {
+  ActionIcon,
+  Button,
+  Center,
+  Group,
+  Loader,
+  Modal,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Text,
+  Title,
+} from '@mantine/core'
 import { useAuth } from './lib/authContext.jsx'
-import { hasLegacyData, logout, markMigrated, removeLegacyData } from './lib/auth.js'
 import AuthScreen from './components/AuthScreen.jsx'
+import ChooseUsernameScreen from './components/ChooseUsernameScreen.jsx'
 import EveningView from './components/EveningView.jsx'
 import MorningView from './components/MorningView.jsx'
 import HistoryView from './components/HistoryView.jsx'
 import CustomDrinkModal from './components/CustomDrinkModal.jsx'
-import { registerCustomDrinks } from './config/drinks.js'
+import { MAX_CUSTOM_DRINKS, registerCustomDrinks } from './config/drinks.js'
 import { getLevel } from './config/levels.js'
 import { totalScore } from './lib/score.js'
 import { useNightTheme } from './lib/useNightTheme.js'
 import {
   addDrink,
-  addToHistory,
   clearHistory,
   createEvening,
+  deleteCustomDrink,
+  deleteEvening,
   finishEvening,
-  loadCustomDrinks,
-  loadEvening,
-  loadHistory,
+  loadWorkspace,
   makeCustomDrink,
   removeDrink,
-  removeFromHistory,
-  saveCustomDrinks,
+  saveCustomDrink,
   saveEvening,
   toggleChecklistItem,
-} from './lib/storage.js'
+} from './lib/db.js'
 
 export default function App() {
-  const { user, authenticated, login } = useAuth()
+  const { user, authenticated, loading, login, logout } = useAuth()
 
-  // После входа — мигрируем старые данные, если они есть
-  const handledRef = useRef(false)
-  useEffect(() => {
-    if (authenticated && !handledRef.current) {
-      handledRef.current = true
-      if (hasLegacyData()) {
-        migrateLegacyData(user.id)
-      }
-    }
-  }, [authenticated, user])
+  if (loading) return <AppLoading />
+  if (!authenticated || !user) return <AuthScreen onSuccess={login} />
 
-  if (!authenticated || !user) {
-    return <AuthScreen onSuccess={(u) => login(u)} />
+  if (user.needsUsername) {
+    return (
+      <ChooseUsernameScreen
+        user={user}
+        onDone={(username) => login({ ...user, username, needsUsername: false })}
+        onLogout={logout}
+      />
+    )
   }
 
-  return <AppWithUser userId={user.id} user={user} />
+  return <AppWithUser key={user.id} userId={user.id} user={user} />
 }
 
-function migrateLegacyData(userId) {
-  try {
-    const raw = localStorage.getItem('nautro.evening.v1')
-    if (!raw) return
-    const parsed = JSON.parse(raw)
-    if (!parsed || !Array.isArray(parsed.drinks)) return
-    const clean = {
-      id: createEvening().id,
-      startedAt: parsed.startedAt || Date.now(),
-      drinks: parsed.drinks || [],
-      checklist: parsed.checklist || {},
-    }
-    localStorage.setItem(`nautro:${userId}:evening`, JSON.stringify(clean))
-    localStorage.removeItem('nautro.evening.v1')
-    markMigrated()
-  } catch {
-    // migration fail — non-fatal
-  }
+function AppLoading() {
+  return (
+    <div className="app-shell">
+      <div className="app-column">
+        <Center style={{ minHeight: '60vh' }}>
+          <Stack align="center" gap={12}>
+            <Loader color="grape" size="md" />
+            <Text c="ink.5" fz={14}>
+              Загружаем…
+            </Text>
+          </Stack>
+        </Center>
+      </div>
+    </div>
+  )
+}
+
+function AppLoadError({ onRetry }) {
+  return (
+    <div className="app-shell">
+      <div className="app-column">
+        <header className="app-header">
+          <Text className="eyebrow">вечер → рассвет</Text>
+          <Title order={1} className="app-title">
+            Наутро
+          </Title>
+          <Text className="app-subtitle">Трекер вечера и план спасения утра.</Text>
+        </header>
+
+        <Paper bg="lavender.5" p={24} radius="xl" ta="center">
+          <Text className="level-emoji" aria-hidden="true">
+            📡
+          </Text>
+          <Title order={3} mt={8}>
+            Не удалось загрузить данные
+          </Title>
+          <Text className="tile-phrase" fz={15} mt={6}>
+            Проверь интернет и настройки Supabase, затем попробуй снова.
+          </Text>
+          <Button fullWidth mt={20} h={52} radius="xl" onClick={onRetry}>
+            Попробовать снова
+          </Button>
+        </Paper>
+      </div>
+    </div>
+  )
 }
 
 function AppWithUser({ userId, user }) {
   const { logout: ctxLogout } = useAuth()
-  const [evening, setEvening] = useState(() => loadEvening(userId) ?? createEvening())
-  const [history, setHistory] = useState(() => loadHistory(userId))
-  const [customDrinks, setCustomDrinks] = useState(() => loadCustomDrinks(userId))
+  const [workspace, setWorkspace] = useState(null)
+  const [loadError, setLoadError] = useState(false)
+  const [syncError, setSyncError] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [customModal, setCustomModal] = useState({ opened: false, editing: null })
   const [view, setView] = useState('evening')
   const [historyReturnView, setHistoryReturnView] = useState('evening')
   const [confirmingLogout, setConfirmingLogout] = useState(false)
+  const savedEveningRef = useRef(null)
 
+  const evening = workspace?.evening
+  const history = workspace?.history ?? []
+  const customDrinks = workspace?.customDrinks ?? []
+
+  // Загружаем рабочий набор один раз на пользователя (и по кнопке «повторить»).
   useEffect(() => {
-    saveEvening(userId, evening)
+    let active = true
+    setWorkspace(null)
+    setLoadError(false)
+    setSyncError(null)
+    savedEveningRef.current = null
+
+    loadWorkspace(userId)
+      .then((next) => {
+        if (active) setWorkspace(next)
+      })
+      .catch(() => {
+        if (active) setLoadError(true)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [userId, reloadKey])
+
+  // Сохраняем вечер с небольшой задержкой, чтобы не отправлять запрос на каждый клик.
+  useEffect(() => {
+    if (!evening) return
+
+    const serialized = JSON.stringify(evening)
+
+    // Первое значение пришло из БД — сохранять его повторно не нужно.
+    if (savedEveningRef.current === null) {
+      savedEveningRef.current = serialized
+      return
+    }
+    if (savedEveningRef.current === serialized) return
+
+    const timer = setTimeout(() => {
+      saveEvening(userId, evening)
+        .then(() => {
+          savedEveningRef.current = serialized
+          setSyncError(null)
+        })
+        .catch(() => {
+          setSyncError('Не удалось сохранить вечер. Проверь соединение.')
+        })
+    }, 350)
+
+    return () => clearTimeout(timer)
   }, [userId, evening])
 
+  // Свои напитки регистрируются в общем реестре типов.
   useEffect(() => {
-    setHistory(loadHistory(userId))
-  }, [userId])
+    if (workspace) registerCustomDrinks(workspace.customDrinks)
+  }, [workspace])
 
-  useEffect(() => {
-    const list = loadCustomDrinks(userId)
-    setCustomDrinks(list)
-    registerCustomDrinks(list)
-  }, [userId])
-
-  useEffect(() => {
-    saveCustomDrinks(userId, customDrinks)
-  }, [userId, customDrinks])
-
-  const score = useMemo(() => totalScore(evening.drinks), [evening.drinks])
+  const score = useMemo(() => totalScore(evening?.drinks ?? []), [evening?.drinks])
   const level = useMemo(() => getLevel(score), [score])
 
-  const activeView = view
-
-  useNightTheme(activeView)
+  useNightTheme(view)
 
   useEffect(() => {
     window.scrollTo({ top: 0 })
-  }, [activeView])
+  }, [view])
 
-  function handleFinishEvening() {
-    const newRecord = {
-      ...finishEvening(evening, score, level.level),
-      levelEmoji: level.emoji,
-      levelTitle: level.title,
+  function updateWorkspace(updater) {
+    setWorkspace((prev) => (prev ? updater(prev) : prev))
+  }
+
+  async function handleFinishEvening() {
+    if (!workspace) return
+    try {
+      const record = await finishEvening(userId, workspace.evening, score, level)
+      updateWorkspace((prev) => ({
+        ...prev,
+        evening: {
+          ...prev.evening,
+          finishedAt: record.finishedAt,
+          score: record.score,
+          level: record.level,
+          levelEmoji: record.levelEmoji,
+          levelTitle: record.levelTitle,
+        },
+        history: [record, ...prev.history.filter((item) => item.id !== record.id)],
+      }))
+      setSyncError(null)
+      setHistoryReturnView('evening')
+    } catch {
+      setSyncError('Не удалось завершить вечер. Проверь соединение.')
     }
-    addToHistory(userId, newRecord)
-    setHistory((prev) => [newRecord, ...prev])
-    markMigrated()
-    removeLegacyData()
-    // Вечер остаётся доступным: по finishedAt чек-лист открывается на утре,
-    // а экран вечера больше не показывает «пока трезво».
-    setEvening((prev) => ({ ...prev, finishedAt: newRecord.finishedAt }))
-    setHistoryReturnView('evening')
-    // Остаёмся на экране вечера: история открывается только по кнопке в шапке.
   }
 
-  function handleDeleteRecord(recordId) {
-    removeFromHistory(userId, recordId)
-    setHistory((prev) => prev.filter((record) => record.id !== recordId))
+  async function handleDeleteRecord(recordId) {
+    try {
+      await deleteEvening(userId, recordId)
+      updateWorkspace((prev) => ({
+        ...prev,
+        history: prev.history.filter((item) => item.id !== recordId),
+        // Если удалили вечер, который сейчас открыт, начинаем новый.
+        evening: prev.evening.id === recordId ? createEvening() : prev.evening,
+      }))
+      setSyncError(null)
+    } catch {
+      setSyncError('Не удалось удалить запись. Проверь соединение.')
+    }
   }
 
-  function handleClearHistory() {
-    clearHistory(userId)
-    setHistory([])
+  async function handleClearHistory() {
+    try {
+      const deletedIds = await clearHistory(userId)
+      updateWorkspace((prev) => ({
+        ...prev,
+        history: [],
+        evening: deletedIds.includes(prev.evening.id) ? createEvening() : prev.evening,
+      }))
+      setSyncError(null)
+    } catch {
+      setSyncError('Не удалось очистить историю. Проверь соединение.')
+    }
   }
 
   function handleGoToEvening() {
@@ -140,24 +244,45 @@ function AppWithUser({ userId, user }) {
   }
 
   function handleNewEvening() {
-    setEvening(createEvening())
+    updateWorkspace((prev) => ({ ...prev, evening: createEvening() }))
     setHistoryReturnView('evening')
     setView('evening')
   }
 
-  function handleSaveCustomDrink(draft) {
-    const next = draft.id
-      ? customDrinks.map((item) => (item.id === draft.id ? draft : item))
-      : [...customDrinks, makeCustomDrink(draft)]
-    registerCustomDrinks(next)
-    setCustomDrinks(next)
+  async function handleSaveCustomDrink(draft) {
+    const saved = draft.id ? { ...draft } : makeCustomDrink(draft)
+
+    updateWorkspace((prev) => {
+      const exists = prev.customDrinks.some((item) => item.id === saved.id)
+      return {
+        ...prev,
+        customDrinks: exists
+          ? prev.customDrinks.map((item) => (item.id === saved.id ? saved : item))
+          : [...prev.customDrinks, saved].slice(0, MAX_CUSTOM_DRINKS),
+      }
+    })
     setCustomModal({ opened: false, editing: null })
+
+    try {
+      await saveCustomDrink(userId, saved)
+      setSyncError(null)
+    } catch {
+      setSyncError('Не удалось сохранить свой напиток. Проверь соединение.')
+    }
   }
 
-  function handleDeleteCustomDrink(id) {
-    const next = customDrinks.filter((item) => item.id !== id)
-    registerCustomDrinks(next)
-    setCustomDrinks(next)
+  async function handleDeleteCustomDrink(id) {
+    updateWorkspace((prev) => ({
+      ...prev,
+      customDrinks: prev.customDrinks.filter((item) => item.id !== id),
+    }))
+
+    try {
+      await deleteCustomDrink(userId, id)
+      setSyncError(null)
+    } catch {
+      setSyncError('Не удалось удалить свой напиток. Проверь соединение.')
+    }
   }
 
   function handleOpenHistory() {
@@ -165,13 +290,21 @@ function AppWithUser({ userId, user }) {
       setView(historyReturnView)
       return
     }
-    setHistoryReturnView(activeView === 'morning' ? 'morning' : 'evening')
+    setHistoryReturnView(view === 'morning' ? 'morning' : 'evening')
     setView('history')
   }
 
   function handleCloseHistory() {
     setView(historyReturnView)
   }
+
+  if (loadError) {
+    return <AppLoadError onRetry={() => setReloadKey((value) => value + 1)} />
+  }
+
+  if (!workspace) return <AppLoading />
+
+  const activeView = view
 
   const tabs = [
     { label: 'Вечер', value: 'evening' },
@@ -231,6 +364,12 @@ function AppWithUser({ userId, user }) {
           />
         )}
 
+        {syncError && (
+          <Text c="#C83737" fz={13} ta="center" role="alert">
+            {syncError}
+          </Text>
+        )}
+
         <main>
           {activeView === 'morning' ? (
             <MorningView
@@ -238,7 +377,12 @@ function AppWithUser({ userId, user }) {
               level={level}
               drinks={evening.drinks}
               checklistState={evening.checklist}
-              onToggle={(itemId) => setEvening((prev) => toggleChecklistItem(prev, itemId))}
+              onToggle={(itemId) =>
+                updateWorkspace((prev) => ({
+                  ...prev,
+                  evening: toggleChecklistItem(prev.evening, itemId),
+                }))
+              }
               showChecklist={Boolean(evening.finishedAt)}
             />
           ) : activeView === 'history' ? (
@@ -253,8 +397,18 @@ function AppWithUser({ userId, user }) {
               evening={evening}
               score={score}
               level={level}
-              onAdd={(drink) => setEvening((prev) => addDrink(prev, drink))}
-              onRemove={(drinkId) => setEvening((prev) => removeDrink(prev, drinkId))}
+              onAdd={(drink) =>
+                updateWorkspace((prev) => ({
+                  ...prev,
+                  evening: addDrink(prev.evening, drink),
+                }))
+              }
+              onRemove={(drinkId) =>
+                updateWorkspace((prev) => ({
+                  ...prev,
+                  evening: removeDrink(prev.evening, drinkId),
+                }))
+              }
               onMorning={() => setView('morning')}
               onFinish={handleFinishEvening}
               onNewEvening={handleNewEvening}
@@ -279,16 +433,15 @@ function AppWithUser({ userId, user }) {
         size="sm"
       >
         <Stack gap={20}>
-          <Text fz={15}>Текущий вечер и история останутся сохранены на этом устройстве.</Text>
+          <Text fz={15}>Данные аккаунта останутся сохранены. Локальные записи в браузере не удаляются.</Text>
           <Group justify="flex-end" gap={8}>
             <Button variant="white" onClick={() => setConfirmingLogout(false)}>
               Отмена
             </Button>
             <Button
-              onClick={() => {
+              onClick={async () => {
                 setConfirmingLogout(false)
-                logout()
-                ctxLogout()
+                await ctxLogout()
               }}
             >
               Выйти

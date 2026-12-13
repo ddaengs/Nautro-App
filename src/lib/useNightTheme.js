@@ -26,7 +26,10 @@ export function useNightTheme(view) {
   useEffect(
     () => () => {
       const root = document.documentElement
-      root.classList.remove('theme-night', 'theme-light', 'theme-morning', 'dawn-ready', 'dawn-quick')
+      // После выхода из аккаунта возвращаем тёмную тему: экран входа
+      // должен оставаться «ночным», иначе тёмный заголовок теряется на фоне.
+      root.classList.remove('theme-light', 'theme-morning', 'dawn-ready', 'dawn-quick')
+      root.classList.add('theme-night')
     },
     [],
   )

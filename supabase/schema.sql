@@ -8,9 +8,11 @@
 --
 -- Решения:
 --   * вход: имя + пароль, под капотом Supabase Auth с техническим email;
+--   * дополнительно Google OAuth: после первого входа пользователь один раз
+--     выбирает имя вместо временного user-XXXXXXXX;
 --   * drinks и checklist хранятся как jsonb внутри evenings;
 --   * старые данные из localStorage не переносим;
---   * имя пользователя неизменяемое.
+--   * после выбора имя пользователя неизменяемое.
 -- ============================================================
 
 -- ── 1. Профиль ───────────────────────────────────────────────
@@ -139,6 +141,9 @@ revoke all on public.custom_drinks from anon, authenticated;
 
 grant usage on schema public to authenticated;
 grant select on public.profiles to authenticated;
+-- OAuth-пользователь может один раз заменить временное имя. Колоночный
+-- grant не даёт менять id, created_at или другие поля.
+grant update (username) on public.profiles to authenticated;
 grant select, insert, update, delete on public.evenings to authenticated;
 grant select, insert, update, delete on public.custom_drinks to authenticated;
 
@@ -150,6 +155,26 @@ create policy profiles_select_own
   for select
   to authenticated
   using ((select auth.uid()) = id);
+
+-- Google и другие OAuth-провайдеры приходят без имени: триггер ставит
+-- временное user-XXXXXXXX. Разрешаем ровно один раз заменить его на своё.
+-- После замены условие using перестаёт совпадать, и имя становится
+-- неизменяемым. Префикс user- зарезервирован за заглушкой.
+drop policy if exists profiles_set_initial_username on public.profiles;
+create policy profiles_set_initial_username
+  on public.profiles
+  for update
+  to authenticated
+  using (
+    (select auth.uid()) = id
+    and username = 'user-' || left(id::text, 8)
+  )
+  with check (
+    (select auth.uid()) = id
+    and username = btrim(username)
+    and char_length(username) between 1 and 24
+    and username not ilike 'user-%'
+  );
 
 -- Вечера: полный CRUD только по своим строкам.
 drop policy if exists evenings_select_own on public.evenings;

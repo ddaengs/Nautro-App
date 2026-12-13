@@ -14,11 +14,22 @@ where schemaname = 'public'
 order by tablename;
 
 -- 2. Политики. Ожидаем только роли authenticated, без anon.
+--    У profiles две политики: select своей строки и однократная замена
+--    временного имени user-XXXXXXXX после входа через Google.
 select tablename, policyname, cmd, roles
 from pg_policies
 where schemaname = 'public'
   and tablename in ('profiles', 'evenings', 'custom_drinks')
 order by tablename, policyname;
+
+-- 2b. Права на profiles. Ожидаем SELECT и UPDATE только колонки username
+--     у authenticated; у anon — пусто.
+select grantee, privilege_type, column_name
+from information_schema.column_privileges
+where table_schema = 'public'
+  and table_name = 'profiles'
+  and grantee in ('anon', 'authenticated')
+order by grantee, privilege_type, column_name;
 
 -- 3. Индексы. Ожидаем уникальные индексы по имени и открытому вечеру.
 select tablename, indexname, indexdef
