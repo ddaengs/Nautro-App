@@ -1,0 +1,1302 @@
+:root {
+  --nt-bg: #fbf4e6;
+  --nt-surface: #ffffff;
+  --nt-ink: #1b1b1f;
+  --nt-ink-hover: #34343b;
+  --nt-muted: #6b6670;
+  --nt-coral: #ee7b5e;
+  --nt-outline: #ece5d8;
+  --nt-error: #d64545;
+  --nt-error-text: #c83737;
+  --nt-night: #1b1b1f;
+  --nt-night-text: #fbf4e6;
+  --nt-night-muted: #b9b3c0;
+
+  --nt-font-body: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --nt-font-display: 'Manrope Variable', Manrope, 'Inter Variable', sans-serif;
+
+  /* Motion: все параметры перехода «ночь → рассвет» в одном месте. */
+  --dawn-in: 1500ms;
+  --dawn-out: 600ms;
+  --dawn-ease: cubic-bezier(0.42, 0, 0.58, 1);
+  --dawn-stagger: 100ms;
+  --dawn-shift: 12px;
+  /* Доля времени, на которой фон уже достаточно светлый для тёмного текста. */
+  --dawn-text-switch: 0.47;
+}
+
+[data-mantine-color-scheme='light'] {
+  --mantine-color-body: var(--nt-bg);
+  --mantine-color-text: var(--nt-ink);
+  --mantine-color-dimmed: var(--nt-muted);
+  --mantine-color-anchor: var(--nt-ink);
+  --mantine-color-default-border: var(--nt-outline);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--nt-night);
+  overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.dawn-ready {
+  transition: background-color var(--dawn-out) var(--dawn-ease);
+}
+
+html.dawn-ready.theme-light {
+  background: var(--nt-bg);
+  transition-duration: var(--dawn-in);
+}
+
+html.dawn-ready.dawn-quick {
+  transition-duration: var(--dawn-out);
+}
+
+/* История — дефолтный кремовый фон без градиента и солнца. */
+
+html::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--nt-bg);
+  opacity: 0;
+  will-change: opacity;
+}
+
+html.theme-light::before {
+  opacity: 1;
+}
+
+body {
+  position: relative;
+  margin: 0;
+  min-width: 320px;
+  overflow-x: hidden;
+  background: transparent;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Утренний градиент проявляется поверх вечера через opacity. */
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    var(--mantine-color-lavender-0) 0%,
+    var(--nt-bg) 55%,
+    var(--mantine-color-butter-0) 100%
+  );
+  opacity: 0;
+  will-change: opacity;
+}
+
+html.theme-morning body::before {
+  opacity: 1;
+}
+
+/* Солнце на экране «Утро»: декоративный слой за контентом, не ловит клики.
+   Положение задаётся прогрессом чек-листа через transform (см. config/sunrise.js). */
+
+.morning-sun {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--sun-size) * -0.5);
+  z-index: -1;
+  width: var(--sun-size);
+  height: var(--sun-size);
+  margin-left: calc(var(--sun-size) * -0.5);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--mantine-color-butter-1) 0%,
+    var(--mantine-color-butter-2) 34%,
+    var(--mantine-color-peach-2) 58%,
+    transparent 82%
+  );
+  opacity: 0.9;
+  pointer-events: none;
+  transform: translate3d(0, var(--sun-y), 0);
+  transition: transform var(--sun-duration) var(--dawn-ease);
+  will-change: transform, opacity;
+}
+
+::selection {
+  background: var(--mantine-color-butter-5);
+  color: var(--nt-ink);
+}
+
+/* Каркас: одна колонка до 480px, как телефон на кремовом фоне. */
+
+.app-shell {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: 32px 20px 28px;
+  background: transparent;
+}
+
+.app-column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 480px;
+  min-height: calc(100vh - 60px);
+  min-height: calc(100dvh - 60px);
+}
+
+.app-header {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 0 4px 4px;
+}
+
+.greeting-block {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.greeting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+}
+
+.brand-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.eyebrow {
+  color: var(--nt-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  transition: color 220ms ease;
+}
+
+.app-title {
+  margin: 0;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 36px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  transition: color 220ms ease;
+}
+
+.app-subtitle {
+  margin-top: 0;
+  color: var(--nt-muted);
+  font-family: var(--nt-font-display);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.35;
+  transition: color 220ms ease;
+}
+
+.greeting-line {
+  color: var(--nt-muted);
+  font-family: var(--nt-font-display);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.greeting-name {
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Вкладки-таблетки: активная чёрная, остальные прозрачные. */
+
+.view-switch {
+  align-self: flex-start;
+  background: transparent;
+  padding: 0;
+  border-radius: 9999px;
+}
+
+.view-switch .mantine-SegmentedControl-indicator {
+  background: var(--nt-ink);
+  border-radius: 9999px;
+  transition: background-color 200ms ease;
+}
+
+.view-switch .mantine-SegmentedControl-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  color: var(--nt-muted);
+  font-size: 14px;
+  font-weight: 600;
+  transition: color 150ms ease;
+}
+
+.view-switch .mantine-SegmentedControl-label[data-active] {
+  color: #ffffff;
+}
+
+.view-switch .mantine-SegmentedControl-label[data-disabled] {
+  color: #b3aca2;
+}
+
+
+/* Вечер — тёмная тема: контраст «ночь → кремовое утро». */
+
+html.theme-night {
+  background: var(--nt-night);
+}
+
+html.theme-night body {
+  background: transparent;
+}
+
+html.theme-night .app-shell {
+  background: transparent;
+}
+
+html.theme-night .app-title,
+html.theme-night .greeting-name {
+  color: var(--nt-night-text);
+}
+
+html.theme-night .greeting-line,
+html.theme-night .app-subtitle,
+html.theme-night .eyebrow,
+html.theme-night .disclaimer,
+html.theme-night .section-meta {
+  color: var(--nt-night-muted);
+}
+
+html.theme-night .section-label {
+  color: var(--nt-night-text);
+}
+
+html.theme-night .btn-ghost {
+  color: var(--nt-night-muted);
+}
+
+html.theme-night .btn-ghost:hover {
+  color: var(--nt-night-text);
+}
+
+html.theme-night .view-switch .mantine-SegmentedControl-indicator {
+  background: var(--nt-night-text);
+}
+
+html.theme-night .view-switch .mantine-SegmentedControl-label {
+  color: var(--nt-night-muted);
+}
+
+html.theme-night .view-switch .mantine-SegmentedControl-label[data-active] {
+  color: var(--nt-ink);
+}
+
+html.theme-night .view-switch .mantine-SegmentedControl-label[data-disabled] {
+  color: #77717f;
+}
+
+/* Motion: переход «ночь → рассвет».
+   Фон и солнце анимируют только opacity/transform. Текст меняет цвет
+   ступенчато в точках, где фон ещё/уже достаточно контрастен. */
+
+@keyframes dawn-bg-in {
+  0% { opacity: 0; }
+  42% { opacity: 0.36; }
+  47% { opacity: 0.4; }
+  48% { opacity: 0.48; }
+  100% { opacity: 1; }
+}
+
+@keyframes dawn-bg-out {
+  0% { opacity: 1; }
+  52% { opacity: 0.48; }
+  53% { opacity: 0.4; }
+  58% { opacity: 0.36; }
+  100% { opacity: 0; }
+}
+
+@keyframes sun-appear {
+  0% { opacity: 0; }
+  100% { opacity: 0.9; }
+}
+
+@keyframes dawn-text-in {
+  0%, 42% { color: var(--nt-night-text); }
+  43%, 47% { color: var(--nt-surface); }
+  48%, 100% { color: var(--nt-ink); }
+}
+
+@keyframes dawn-text-out {
+  0%, 52% { color: var(--nt-ink); }
+  53%, 57% { color: var(--nt-surface); }
+  58%, 100% { color: var(--nt-night-text); }
+}
+
+@keyframes dawn-muted-in {
+  0%, 42% { color: var(--nt-night-text); }
+  43%, 47% { color: var(--nt-surface); }
+  48%, 92% { color: var(--nt-ink); }
+  93%, 100% { color: var(--nt-muted); }
+}
+
+@keyframes dawn-muted-out {
+  0%, 8% { color: var(--nt-muted); }
+  9%, 52% { color: var(--nt-ink); }
+  53%, 57% { color: var(--nt-surface); }
+  58%, 100% { color: var(--nt-night-text); }
+}
+
+@keyframes dawn-active-in {
+  0%, 47% { color: var(--nt-ink); }
+  48%, 100% { color: var(--nt-surface); }
+}
+
+@keyframes dawn-active-out {
+  0%, 52% { color: var(--nt-surface); }
+  53%, 100% { color: var(--nt-ink); }
+}
+
+@keyframes dawn-rise {
+  0% { opacity: 0; transform: translate3d(0, var(--dawn-shift), 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+html.dawn-ready.theme-light::before {
+  animation: dawn-bg-in var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-night::before {
+  animation: dawn-bg-out var(--dawn-out) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-morning body::before {
+  animation: dawn-bg-in var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready:not(.theme-morning) body::before {
+  animation: dawn-bg-out var(--dawn-out) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-light .morning-sun {
+  animation: sun-appear var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-light :is(.app-title, .greeting-name, .section-label) {
+  animation: dawn-text-in var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-night :is(.app-title, .greeting-name, .section-label) {
+  animation: dawn-text-out var(--dawn-out) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-light :is(
+  .greeting-line,
+  .app-subtitle,
+  .eyebrow,
+  .disclaimer,
+  .section-meta,
+  .btn-ghost,
+  .view-switch .mantine-SegmentedControl-label:not([data-active])
+) {
+  animation: dawn-muted-in var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-night :is(
+  .greeting-line,
+  .app-subtitle,
+  .eyebrow,
+  .disclaimer,
+  .section-meta,
+  .btn-ghost,
+  .view-switch .mantine-SegmentedControl-label:not([data-active])
+) {
+  animation: dawn-muted-out var(--dawn-out) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-light .view-switch .mantine-SegmentedControl-label[data-active] {
+  animation: dawn-active-in var(--dawn-in) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready.theme-night .view-switch .mantine-SegmentedControl-label[data-active] {
+  animation: dawn-active-out var(--dawn-out) var(--dawn-ease) backwards;
+}
+
+html.dawn-ready .view-switch .mantine-SegmentedControl-indicator {
+  transition-duration: var(--dawn-in);
+}
+
+html.dawn-ready.dawn-quick .view-switch .mantine-SegmentedControl-indicator {
+  transition-duration: var(--dawn-out);
+}
+
+.dawn-rise,
+.progress-tile,
+.checklist-list {
+  opacity: 0;
+  transform: translate3d(0, var(--dawn-shift), 0);
+}
+
+html.theme-light :is(.dawn-rise, .progress-tile, .checklist-list) {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+html.dawn-ready.theme-light .dawn-rise {
+  animation: dawn-rise var(--dawn-in) var(--dawn-ease) 180ms backwards;
+}
+
+html.dawn-ready.theme-light :is(.progress-tile, .checklist-list) {
+  animation: dawn-rise var(--dawn-in) var(--dawn-ease) calc(180ms + var(--dawn-stagger)) backwards;
+}
+
+html.dawn-ready.dawn-quick::before,
+html.dawn-ready.dawn-quick.theme-light body::before,
+html.dawn-ready.dawn-quick:not(.theme-morning) body::before,
+html.dawn-ready.dawn-quick .morning-sun,
+html.dawn-ready.dawn-quick.theme-light :is(
+  .app-title,
+  .greeting-name,
+  .section-label,
+  .greeting-line,
+  .app-subtitle,
+  .eyebrow,
+  .disclaimer,
+  .section-meta,
+  .btn-ghost,
+  .view-switch .mantine-SegmentedControl-label,
+  .dawn-rise,
+  .progress-tile,
+  .checklist-list
+) {
+  animation-duration: var(--dawn-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  html.dawn-ready::before,
+  html.dawn-ready body::before,
+  .morning-sun,
+  html.dawn-ready :is(
+    .app-title,
+    .greeting-name,
+    .section-label,
+    .greeting-line,
+    .app-subtitle,
+    .eyebrow,
+    .disclaimer,
+    .section-meta,
+    .btn-ghost,
+    .view-switch .mantine-SegmentedControl-label,
+    .dawn-rise,
+    .progress-tile,
+    .checklist-list
+  ) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Крупные плитки */
+
+.tile {
+  position: relative;
+  isolation: isolate;
+  color: var(--nt-ink);
+}
+
+.tile-forecast {
+  transition: background-color 260ms ease;
+}
+
+.tile-label {
+  color: var(--nt-ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  opacity: 0.7;
+}
+
+.tile-phrase {
+  color: var(--nt-ink);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.4;
+  opacity: 0.78;
+}
+
+.level-emoji {
+  display: block;
+  font-size: 40px;
+  line-height: 1;
+}
+
+.stat {
+  font-family: var(--nt-font-display);
+  font-size: 56px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+}
+
+.stat-caption {
+  color: var(--nt-ink);
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+/* На коралловой плитке (уровень 4) чёрный текст нужен почти без просветления,
+   иначе мелкие подписи не дотягивают до AA 4,5:1. */
+.tile-level[data-level='4'] .tile-label {
+  opacity: 0.9;
+}
+
+.tile-level[data-level='4'] .tile-phrase {
+  opacity: 0.92;
+}
+
+.tile-level[data-level='4'] .stat-caption {
+  opacity: 0.88;
+}
+
+.stat-sub {
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  opacity: 0.6;
+}
+
+/* Форма напитка */
+
+.drink-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.chip-block {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.field-label {
+  display: block;
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--nt-ink);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 0.7;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nt-chip {
+  height: 40px;
+}
+
+.nt-chip .mantine-Chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--nt-surface);
+  color: var(--nt-ink);
+  font-family: var(--nt-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.nt-chip .mantine-Chip-label[data-checked] {
+  background: var(--nt-ink);
+  color: #ffffff;
+}
+
+@media (hover: hover) {
+  .nt-chip:hover .mantine-Chip-label[data-checked] {
+    background: var(--nt-ink-hover);
+  }
+}
+
+.nt-chip input:focus-visible + .mantine-Chip-label {
+  outline: 2px solid var(--nt-ink);
+  outline-offset: 2px;
+}
+
+.qty-block {
+  display: flex;
+  flex-direction: column;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 52px;
+  align-items: center;
+  height: 52px;
+  border-radius: 20px;
+  background: var(--nt-surface);
+}
+
+.stepper:has(:focus-visible) {
+  outline: 2px solid var(--nt-ink);
+  outline-offset: 2px;
+}
+
+.stepper .mantine-NumberInput-root {
+  min-width: 0;
+  height: 52px;
+}
+
+.stepper .mantine-NumberInput-input {
+  width: 100%;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-body);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.stepper .mantine-NumberInput-input:focus {
+  border: 0;
+  outline: none;
+}
+
+.stepper-btn {
+  justify-self: center;
+  align-self: center;
+  color: var(--nt-ink);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.stepper-btn:hover {
+  background: var(--nt-bg);
+}
+
+.stepper-btn[data-disabled] {
+  opacity: 0.3;
+}
+
+.preview {
+  color: var(--nt-ink);
+  font-size: 13px;
+  font-weight: 500;
+  opacity: 0.72;
+}
+
+.form-error {
+  padding: 10px 14px;
+  border-radius: 9999px;
+  background: var(--nt-surface);
+  color: var(--nt-error-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.form-error-inline {
+  padding: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+/* Свой напиток: метка, список и модалка */
+
+.chip-own {
+  margin-left: 5px;
+  opacity: 0.62;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Сворачиваемый блок «Мои напитки» */
+
+.custom-block-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--nt-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.custom-block-toggle:focus-visible {
+  outline: 2px solid var(--nt-ink);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+.custom-block-title {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.custom-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background: var(--nt-surface);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.custom-row {
+  min-height: 44px;
+}
+
+.custom-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--nt-surface);
+  color: var(--nt-ink);
+  font-family: var(--nt-font-body);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.custom-select[aria-pressed='true'] {
+  background: var(--nt-ink);
+  color: #ffffff;
+}
+
+.custom-select:focus-visible {
+  outline: 2px solid var(--nt-ink);
+  outline-offset: 2px;
+}
+
+.custom-row-meta {
+  color: var(--nt-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.custom-select[aria-pressed='true'] .custom-row-meta {
+  color: #d9d7dd;
+}
+
+.custom-delete-confirm {
+  margin-top: 4px;
+  background: var(--mantine-color-lavender-1);
+}
+
+.custom-delete-confirm .confirm-btn {
+  height: 40px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+
+.emoji-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.emoji-chip .mantine-Chip-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--nt-surface);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.emoji-chip .mantine-Chip-label[data-checked] {
+  background: var(--nt-ink);
+}
+
+.emoji-chip input:focus-visible + .mantine-Chip-label {
+  outline: 2px solid var(--nt-ink);
+  outline-offset: 2px;
+}
+
+.mantine-Modal-content.custom-modal-content {
+  max-width: calc(100vw - 24px);
+  padding: 24px;
+  border-radius: 28px;
+}
+
+.mantine-Modal-header.custom-modal-header {
+  margin-bottom: 16px;
+}
+
+.custom-modal-content .mantine-Modal-title {
+  font-family: var(--nt-font-display);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.custom-modal-content .mantine-Input-input,
+.custom-modal-content .mantine-NumberInput-input {
+  min-height: 52px;
+  border-radius: 20px;
+}
+
+.custom-modal-content .mantine-SegmentedControl-root {
+  height: 48px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--nt-outline);
+}
+
+.custom-modal-content .mantine-SegmentedControl-indicator {
+  border-radius: 9999px;
+  background: var(--nt-ink);
+}
+
+.custom-modal-content .mantine-SegmentedControl-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  color: var(--nt-muted);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  transition: color 150ms ease;
+}
+
+.custom-modal-content .mantine-SegmentedControl-label[data-active] {
+  color: #ffffff;
+}
+
+@media (max-width: 360px) {
+  .emoji-grid {
+    gap: 6px;
+  }
+}
+
+/* Список напитков */
+
+.section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-head {
+  padding: 6px 4px 2px;
+}
+
+.section-label {
+  color: var(--nt-ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.section-meta {
+  color: var(--nt-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.drink-card {
+  background: var(--nt-surface);
+}
+
+.drink-emoji {
+  display: inline-flex;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--nt-bg);
+  font-size: 22px;
+  line-height: 1;
+}
+
+.drink-name {
+  overflow: hidden;
+  color: var(--nt-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drink-meta {
+  margin-top: 2px;
+  color: var(--nt-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.icon-btn {
+  flex: 0 0 auto;
+  color: var(--nt-muted);
+}
+
+.icon-btn:hover {
+  background: var(--nt-bg);
+  color: var(--nt-ink);
+}
+
+/* Утро: инверсный к вечеру hover — тёмный круг на светлом фоне. */
+html:not(.theme-night) .logout-btn:hover,
+html:not(.theme-night) .history-btn:hover {
+  background: var(--nt-night);
+  color: var(--nt-night-text);
+}
+
+.chevron-icon {
+  transition: transform 200ms ease;
+}
+
+.chevron-icon.expanded {
+  transform: rotate(90deg);
+}
+
+/* Действия и подтверждение */
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.btn-ghost {
+  align-self: center;
+  height: auto;
+  padding: 6px 8px;
+  color: var(--nt-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.btn-ghost:hover {
+  color: var(--nt-ink);
+}
+
+.clear-confirm {
+  color: var(--nt-ink);
+  background: var(--mantine-color-pink-5);
+}
+
+.finish-confirm {
+  color: var(--nt-ink);
+  background: var(--mantine-color-lavender-5);
+  margin-top: 16px;
+}
+
+.detail-index {
+  min-width: 18px;
+  color: var(--nt-muted);
+  font-family: var(--nt-font-display);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* Чек-лист */
+
+.progress-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.progress-note {
+  margin-left: auto;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: 0.75;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Финальный экран утра: только солнце, реплика и переход в историю. */
+
+.morning-finish {
+  padding: 64px 0 32px;
+}
+
+.morning-finish-title {
+  max-width: 320px;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.morning-finish-note {
+  max-width: 300px;
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.checklist-locked {
+  padding: 8px 12px;
+  line-height: 1.4;
+}
+
+.checklist-card {
+  display: block;
+  width: 100%;
+  background: var(--nt-surface);
+  cursor: pointer;
+  transition: opacity 150ms ease;
+}
+
+.checklist-card[data-done='true'] {
+  background: #fbf6ec;
+}
+
+.checklist-card[data-done='true'] .checklist-text {
+  color: var(--nt-muted);
+}
+
+.checklist-card .mantine-Checkbox-input {
+  border: 1.5px solid #9e927f;
+  background: var(--nt-surface);
+}
+
+.checklist-card .mantine-Checkbox-input:checked {
+  border-color: var(--nt-ink);
+  background: var(--nt-ink);
+}
+
+.checklist-text {
+  color: var(--nt-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.checklist-text.is-checked {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+/* Сводка вечера */
+
+.summary-card {
+  background: var(--nt-surface);
+}
+
+.summary-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--nt-outline);
+}
+
+.summary-row:first-child {
+  border-top: none;
+}
+
+.summary-name {
+  color: var(--nt-ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.summary-meta {
+  color: var(--nt-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+/* Формула */
+
+.formula-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  color: var(--nt-ink);
+  font-family: var(--nt-font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.formula-mark {
+  color: var(--nt-muted);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.formula-table {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.formula-table .mantine-Table-th {
+  padding-bottom: 4px;
+  color: var(--nt-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.formula-table .mantine-Table-td {
+  padding-top: 7px;
+  padding-bottom: 7px;
+  color: var(--nt-ink);
+  font-size: 13px;
+  line-height: 1.35;
+  vertical-align: top;
+}
+
+.formula-table .mantine-Table-td:last-child,
+.formula-table .mantine-Table-th:last-child {
+  text-align: right;
+}
+
+/* Подвал */
+
+.disclaimer {
+  margin-top: auto;
+  padding: 12px 8px 4px;
+  color: var(--nt-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+
+@media (min-width: 560px) {
+  .app-shell {
+    padding-top: 56px;
+  }
+
+  .app-column {
+    min-height: calc(100vh - 84px);
+    min-height: calc(100dvh - 84px);
+  }
+}
+
+@media (max-width: 360px) {
+  .app-shell {
+    padding-inline: 16px;
+  }
+
+  .stat {
+    font-size: 48px;
+  }
+
+  .progress-note {
+    font-size: 14px;
+  }
+}

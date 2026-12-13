@@ -1,0 +1,24 @@
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#storybook-root {
+  min-height: 100%;
+}
+
+body {
+  background: var(--nt-bg);
+}
+
+/* Фон задаёт html.theme-night или body, а не обёртка Storybook. */
+.sb-show-main {
+  background: transparent;
+}
+
+/* В историях мы уже показываем колонку приложения, поэтому
+   стандартные отступы Storybook не нужны. */
+.sb-show-main.sb-main-padded {
+  padding: 0;
+}

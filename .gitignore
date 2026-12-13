@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.cache/
+.DS_Store
+*.log
+# локальный Node.js и инструменты проверки — не часть проекта
+.tools/
+storybook-static/
+
+# локальное окружение и секреты
+.env
+.env.*
+!.env.example
+*.local
+.gigacode/
