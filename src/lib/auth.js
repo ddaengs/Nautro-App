@@ -55,6 +55,8 @@ function saveActiveId(userId) {
  */
 export async function register(username, password) {
   if (!username.trim()) return { ok: false, error: 'Имя пользователя должно быть не пустым.' }
+  if (username.trim().length > 24)
+    return { ok: false, error: 'Имя пользователя — не длиннее 24 символов.' }
   if (password.length < 4)
     return { ok: false, error: 'Пароль короче 4 символов — это не пароль, а чипмейл.' }
 

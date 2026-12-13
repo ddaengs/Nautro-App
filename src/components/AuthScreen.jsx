@@ -88,6 +88,7 @@ export default function AuthScreen({ onSuccess }) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
+                maxLength={24}
                 required
                 radius="md"
                 size="md"

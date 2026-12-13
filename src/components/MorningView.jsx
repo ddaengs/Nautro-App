@@ -26,6 +26,25 @@ const formatPortion = (type) =>
       ? `${type.standardVolume / 1000} л`
       : `${type.standardVolume} ${type.unit}`
 
+function pluralize(count, forms) {
+  const mod100 = count % 100
+  const mod10 = count % 10
+  if (mod100 >= 11 && mod100 <= 14) return forms[2]
+  if (mod10 === 1) return forms[0]
+  if (mod10 >= 2 && mod10 <= 4) return forms[1]
+  return forms[2]
+}
+
+function timeSince(timestamp, now) {
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60000))
+  if (minutes < 1) return 'только что'
+  if (minutes < 60) return `${minutes} ${pluralize(minutes, ['минуту', 'минуты', 'минут'])} назад`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours} ${pluralize(hours, ['час', 'часа', 'часов'])} назад`
+  const days = Math.floor(hours / 24)
+  return `${days} ${pluralize(days, ['день', 'дня', 'дней'])} назад`
+}
+
 export default function MorningView({
   score,
   level,
@@ -45,6 +64,18 @@ export default function MorningView({
 
   const [formulaOpen, setFormulaOpen] = useState(false)
   const formulaId = useId()
+
+  // Время с последнего напитка обновляем раз в минуту, пока экран открыт.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const lastDrinkAt = drinks.reduce((latest, drink) => {
+    const timestamp = Number(drink.addedAt)
+    return Number.isFinite(timestamp) && timestamp > latest ? timestamp : latest
+  }, 0)
 
   const wasAllDone = useRef(allDone)
   const userToggled = useRef(false)
@@ -119,6 +150,12 @@ export default function MorningView({
               <Text className="stat">{formatScore(score)}</Text>
               <Text className="stat-caption">по вайбам</Text>
             </Group>
+
+            {lastDrinkAt > 0 && (
+              <Text className="morning-last-drink" c="ink.5" fz={13}>
+                последний напиток — {timeSince(lastDrinkAt, now)}
+              </Text>
+            )}
           </Stack>
         </Paper>
 

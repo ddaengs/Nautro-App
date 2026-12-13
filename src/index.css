@@ -177,6 +177,7 @@ html.theme-morning body::before {
 
 .greeting-text {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
 }
@@ -234,12 +235,16 @@ html.theme-morning body::before {
 }
 
 .greeting-name {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--nt-ink);
   font-family: var(--nt-font-display);
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.01em;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 main {
