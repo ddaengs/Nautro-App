@@ -8,7 +8,7 @@
 // имя превращается в технический email u.<sha256(username)[0..32]>@nautro.invalid,
 // потому что Supabase Auth работает с email. Настоящая почта не нужна.
 
-import { isSupabaseConfigured, supabase } from './supabase.js'
+import { isSupabaseConfigured, supabase, supabaseAnonKey, supabaseUrl } from './supabase.js'
 
 const USERS_KEY = 'nautro.users'
 const ACTIVE_KEY = 'nautro.activeUserId'
@@ -233,6 +233,26 @@ export async function login(username, password) {
 }
 
 // ── Google OAuth ──────────────────────────────────────────────────────────
+
+/**
+ * Включён ли провайдер Google в проекте Supabase. Пока провайдер выключен,
+ * кнопку входа не показываем: иначе она гарантированно вернёт ошибку.
+ * Как только Google включат в Supabase, кнопка появится сама.
+ */
+export async function isGoogleProviderEnabled() {
+  if (!isSupabaseConfigured) return false
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: supabaseAnonKey },
+    })
+    if (!res.ok) return false
+    const data = await res.json()
+    return Boolean(data?.external?.google)
+  } catch {
+    return false
+  }
+}
 
 /**
  * Открыть вход через Google. Страница уйдёт на Google и вернётся обратно;

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, Divider, Input, Paper, Stack, Text, Title } from '@mantine/core'
-import { login, register, signInWithGoogle } from '../lib/auth.js'
+import { isGoogleProviderEnabled, login, register, signInWithGoogle } from '../lib/auth.js'
 import { isSupabaseConfigured } from '../lib/supabase.js'
 
 const MIN_PASSWORD = isSupabaseConfigured ? 6 : 4
@@ -12,6 +12,18 @@ export default function AuthScreen({ onSuccess }) {
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
+  // Кнопка Google показывается только если провайдер включён в Supabase.
+  const [googleEnabled, setGoogleEnabled] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    isGoogleProviderEnabled().then((enabled) => {
+      if (active) setGoogleEnabled(enabled)
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   async function handleSubmit(e) {
     e.preventDefault()
@@ -123,7 +135,7 @@ export default function AuthScreen({ onSuccess }) {
               {mode === 'register' ? 'Зарегистрироваться' : 'Войти'}
             </Button>
 
-            {isSupabaseConfigured && (
+            {googleEnabled && (
               <>
                 <Divider label="или" labelPosition="center" />
                 <Button

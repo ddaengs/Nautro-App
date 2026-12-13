@@ -141,11 +141,44 @@ revoke all on public.custom_drinks from anon, authenticated;
 
 grant usage on schema public to authenticated;
 grant select on public.profiles to authenticated;
--- OAuth-пользователь может один раз заменить временное имя. Колоночный
--- grant не даёт менять id, created_at или другие поля.
-grant update (username) on public.profiles to authenticated;
+-- OAuth-пользователь может один раз заменить временное имя. PostgREST
+-- не всегда принимает колоночный grant, поэтому даём UPDATE на таблицу,
+-- а что именно можно менять — решает триггер profiles_guard_update ниже.
+grant update on public.profiles to authenticated;
 grant select, insert, update, delete on public.evenings to authenticated;
 grant select, insert, update, delete on public.custom_drinks to authenticated;
+
+-- Неизменяемость профиля на уровне БД. Клиент может ровно один раз
+-- заменить временное user-XXXXXXXX на своё имя; id, created_at и повторная
+-- смена имени запрещены, даже если политика когда-нибудь станет шире.
+create or replace function public.profiles_guard_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.id <> old.id or new.created_at <> old.created_at then
+    raise exception 'profiles: менять можно только username'
+      using errcode = '42501';
+  end if;
+  if old.username <> 'user-' || left(old.id::text, 8) then
+    raise exception 'profiles: имя можно задать только один раз'
+      using errcode = '42501';
+  end if;
+  if new.username <> btrim(new.username)
+     or char_length(new.username) not between 1 and 24
+     or new.username ilike 'user-%' then
+    raise exception 'profiles: недопустимое имя'
+      using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_guard_update on public.profiles;
+create trigger profiles_guard_update
+  before update on public.profiles
+  for each row execute function public.profiles_guard_update();
 
 -- Профиль: только чтение своей строки. Insert делает триггер,
 -- update/delete клиенту запрещены — имя неизменяемое.

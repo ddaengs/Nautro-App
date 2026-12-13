@@ -71,12 +71,16 @@ export default function CustomDrinkModal({
 }) {
   const [draft, setDraft] = useState(() => draftFrom(editing))
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
   const nameRef = useRef(null)
 
   useEffect(() => {
     if (!opened) return
     setDraft(draftFrom(editing))
     setErrors({})
+    setSaving(false)
+    setSubmitError(null)
     const frame = requestAnimationFrame(() => nameRef.current?.focus())
     return () => cancelAnimationFrame(frame)
   }, [opened, editing])
@@ -84,21 +88,32 @@ export default function CustomDrinkModal({
   function setField(field, value) {
     setDraft((prev) => ({ ...prev, [field]: value }))
     setErrors((prev) => ({ ...prev, [field]: undefined }))
+    setSubmitError(null)
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
     const found = validate(draft, customs, editing?.id)
     setErrors(found)
     if (Object.keys(found).length) return
 
-    onSave({
-      ...(editing ? { id: editing.id } : {}),
-      label: draft.label.trim(),
-      emoji: draft.emoji,
-      standardVolume: Number(draft.standardVolume),
-      weight: Number(draft.weight),
-    })
+    setSaving(true)
+    setSubmitError(null)
+
+    try {
+      await onSave({
+        ...(editing ? { id: editing.id } : {}),
+        label: draft.label.trim(),
+        emoji: draft.emoji,
+        standardVolume: Number(draft.standardVolume),
+        weight: Number(draft.weight),
+      })
+    } catch {
+      // Введённые значения остаются в форме — можно спокойно повторить.
+      setSubmitError('Не удалось сохранить. Проверь соединение и попробуй ещё раз.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -108,6 +123,8 @@ export default function CustomDrinkModal({
       title={editing ? 'Правим свой напиток' : 'Свой напиток'}
       centered
       size="sm"
+      closeOnClickOutside={!saving}
+      closeOnEscape={!saving}
       classNames={{ content: 'custom-modal-content', header: 'custom-modal-header' }}
     >
       <form onSubmit={handleSubmit} noValidate>
@@ -207,11 +224,19 @@ export default function CustomDrinkModal({
             Баллы = вес × (объём порции / стандартная порция) × количество. Как у остальных.
           </Text>
 
+          {submitError && (
+            <Text className="form-error" role="alert">
+              {submitError}
+            </Text>
+          )}
+
           <Group gap={8} grow wrap="nowrap">
-            <Button variant="white" type="button" onClick={onClose}>
+            <Button variant="white" type="button" onClick={onClose} disabled={saving}>
               Отмена
             </Button>
-            <Button type="submit">Сохранить</Button>
+            <Button type="submit" loading={saving}>
+              Сохранить
+            </Button>
           </Group>
         </Stack>
       </form>

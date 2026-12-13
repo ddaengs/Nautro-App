@@ -1,14 +1,26 @@
 # ARCHITECTURE.md — «Наутро»
 
-> Структура проекта, схема данных, ключи localStorage, авторизация, история вечеров.
-> Обновлено 22.11.2026.
+> Структура проекта, схема Supabase, доступ, авторизация и сохранение данных.
+> Обновлено 14.12.2026. Ветка `supabase`.
 
 ---
 
 ## Overview
 
-«Наутро» — SPA (Single Page Application) на React 19 + Vite 6 + Mantine 9. Лучи при полном чек-листе делает `canvas-confetti` (только визуальный эффект).
-Данные хранятся в `localStorage` браузера. Авторизация — mock, пароли хешируются через Web Crypto API (SHA-256). История вечеров и свои напитки сохраняются локально, по ключу с `userId`. Параметры солнца, лучей и текстов финального экрана лежат в `src/config/sunrise.js`.
+«Наутро» — SPA на React 19 + Vite 6 + Mantine 9. Лучи при полном чек-листе рисует
+`canvas-confetti` (только визуальный эффект).
+
+Приложение работает в двух режимах:
+
+- **облачный** — если заданы `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY`;
+  вход и данные идут через Supabase Auth + Postgres + RLS;
+- **локальный** — если переменных нет; вход и данные остаются в `localStorage`,
+  чтобы проект запускался и собирался без облака и чтобы работал Storybook.
+
+Старые записи в браузере **не удаляются и не переносятся автоматически**. В облачном
+режиме пользователь начинает с пустого аккаунта; локальный режим продолжает работать.
+
+Параметры солнца, лучей и текстов финального экрана лежат в `src/config/sunrise.js`.
 
 ---
 
@@ -16,216 +28,326 @@
 
 ```
 src/
-├── App.jsx                  # Главный компонент: авторизация → AppWithUser → экраны
+├── App.jsx                  # Авторизация → AppWithUser → экраны; статус сохранения
 ├── main.jsx                 # Точка входа: MantineProvider → AuthProvider → App
 ├── theme.js                 # Тема Mantine: цвета, шрифты, радиусы, отступы
 ├── index.css                # CSS-токены, каркас, плитки, формы, чек-лист
 │
 ├── components/
-│   ├── AuthScreen.jsx       # Экран входа / регистрации
-│   ├── EveningView.jsx      # Экран «Вечер»: прогноз, форма, список, сброс
-│   ├── MorningView.jsx      # Экран «Утро»: уровень, сводка, чек-лист после завершения вечера
-│   ├── HistoryView.jsx      # Экран «История»: фильтр, список записей, удаление
-│   ├── DrinkForm.jsx        # Форма добавления напитка + список своих напитков
+│   ├── AuthScreen.jsx       # Вход / регистрация; Google — только если включён
+│   ├── ChooseUsernameScreen.jsx # Выбор имени после первого входа через Google
+│   ├── EveningView.jsx      # Экран «Вечер»: прогноз, форма, список, завершение
+│   ├── MorningView.jsx      # Экран «Утро»: уровень, сводка, чек-лист
+│   ├── HistoryView.jsx      # Экран «История»: фильтр, список, удаление
+│   ├── DrinkForm.jsx        # Форма напитка + список своих напитков
 │   ├── DrinkList.jsx        # Список напитков текущего вечера
 │   ├── DrinkSummary.jsx     # Сводка напитков на экране «Утро»
-│   ├── CustomDrinkModal.jsx # Окно создания/редактирования своего напитка
+│   ├── CustomDrinkModal.jsx # Окно своего напитка; закрывается после ответа сервера
 │   ├── DrinkIcons.jsx       # Иконки карандаша и корзины
 │   ├── ChevronIcon.jsx      # Стрелка раскрытия деталей
 │   └── Checklist.jsx        # Чек-лист восстановления
 │
 ├── config/
-│   ├── drinks.js            # Типы напитков, пресеты, веса, реестр и снимки своих напитков
+│   ├── drinks.js            # Типы напитков, пресеты, веса, реестр своих напитков
 │   ├── levels.js            # 5 уровней тяжести: пороги, эмодзи, фразы
 │   ├── checklist.js         # Пункты чек-листа по уровням
-│   └── sunrise.js           # Солнце по прогрессу, confetti и тексты финального экрана
+│   └── sunrise.js           # Солнце по прогрессу, confetti и тексты
 │
 ├── lib/
-│   ├── auth.js              # Mock-аутентификация: SHA-256, регистрация, вход, сессия
-│   ├── authContext.jsx      # React Context для авторизации
-│   ├── storage.js           # Персистентность: evening, history, customDrinks, санитайз
-│   ├── score.js             # Формула баллов: portionScore, drinkScore, totalScore, снимки
-│   └── useNightTheme.js     # Хук: тёмный вечер → кремовое утро
+│   ├── supabase.js          # Клиент Supabase, флаг облачного режима
+│   ├── auth.js              # Supabase Auth + локальный fallback, технический email
+│   ├── authContext.jsx      # React Context сессии, восстановление и logout
+│   ├── db.js                # Единый слой данных: Supabase или localStorage
+│   ├── storage.js           # localStorage-бэкенд и санитайз
+│   ├── score.js             # Формула баллов и снимки
+│   └── useNightTheme.js     # Тёмный вечер → кремовое утро
 │
 └── stories/                 # Storybook: витрина компонентов и экранов
-    ├── App.stories.jsx
-    ├── CustomDrinkModal.stories.jsx  # Окно своего напитка (создание/редактирование)
-    ├── Demo/
-    │   ├── AppDemo.jsx      # Демо-экран (без localStorage)
-    │   └── PageChrome.jsx   # Каркас (шапка, вкладки, футер)
-    └── fixtures.js          # Фикстурные данные для историй
+
+supabase/
+├── schema.sql               # Каноническая схема, RLS, триггеры
+├── verify.sql               # Read-only проверки конфигурации
+└── README.md                # Настройка проекта, Google OAuth, env
+
+supabase-schema.sql          # Копия schema.sql в корне
+supabase-verify.sql          # Копия verify.sql в корне
 ```
 
 ---
 
-## Схема данных
+## Режимы работы
 
-### User
+| Условие | Авторизация | Данные | Сессия |
+|---|---|---|---|
+| Заданы `VITE_SUPABASE_URL` и `VITE_SUPABASE_ANON_KEY` | Supabase Auth | Postgres, таблицы `profiles`, `evenings`, `custom_drinks` | Supabase JS (localStorage под своим ключом) |
+| Переменных нет | локальная mock-авторизация SHA-256 | `localStorage` с ключами `nautro:*` | `nautro.activeUserId` |
 
-```typescript
-interface User {
-  id: string           // UUID
-  username: string     // уникальное имя
-  passwordHash: string // SHA-256 хеш пароля (mock-защита)
-}
+Переключение делает `src/lib/supabase.js`: `isSupabaseConfigured`. Компоненты не
+импортируют `@supabase/supabase-js` — только `src/lib/supabase.js`, `auth.js`, `db.js`.
+
+`.env.local` не коммитится; в репозитории лежит только `.env.example`.
+
+---
+
+## Схема данных Supabase
+
+### profiles
+
+| Колонка | Тип | Правила |
+|---|---|---|
+| `id` | `uuid` | PK, ссылка на `auth.users(id)`, `on delete cascade` |
+| `username` | `text` | 1–24 символа, без пробелов по краям, уникален без учёта регистра |
+| `created_at` | `timestamptz` | по умолчанию `now()` |
+
+Строка создаётся триггером `on_auth_user_created` при регистрации. Имя берётся из
+`raw_user_meta_data.username`; если его нет (вход через Google) — временное
+`user-XXXXXXXX`, где `XXXXXXXX` — первые 8 символов `id`.
+
+### evenings
+
+Одна таблица и для текущего вечера, и для истории.
+
+| Колонка | Тип | Правила |
+|---|---|---|
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | ссылка на `auth.users(id)`, `on delete cascade` |
+| `started_at` | `timestamptz` | начало вечера |
+| `finished_at` | `timestamptz` | `null` — текущий вечер, иначе история |
+| `drinks` | `jsonb` | массив напитков; проверяется `jsonb_typeof = 'array'` |
+| `checklist` | `jsonb` | объект отметок; проверяется `jsonb_typeof = 'object'` |
+| `score` | `numeric(6, 2)` | снимок суммы баллов на момент завершения |
+| `level` | `smallint` | 1–5, только у завершённого |
+| `level_emoji`, `level_title` | `text` | снимок уровня |
+| `created_at` | `timestamptz` | по умолчанию `now()` |
+
+Ограничения:
+
+- у пользователя не может быть двух незавершённых вечеров
+  (`evenings_one_open_per_user_uidx` — уникальный индекс по `user_id`, где
+  `finished_at is null`);
+- завершённый вечер обязан иметь `score`, `level`, `level_emoji`, `level_title`;
+- `finished_at >= started_at`.
+
+### custom_drinks
+
+| Колонка | Тип | Правила |
+|---|---|---|
+| `id` | `uuid` | PK |
+| `user_id` | `uuid` | ссылка на `auth.users(id)`, `on delete cascade` |
+| `label` | `text` | 1–24 символа, без пробелов по краям |
+| `emoji` | `text` | один из набора `CUSTOM_EMOJIS` (проверяется в клиенте) |
+| `standard_volume` | `integer` | 10–1000 мл |
+| `weight` | `numeric(2, 1)` | 1, 1.5 или 2 |
+| `created_at` | `timestamptz` | по умолчанию `now()` |
+
+Название уникально в рамках пользователя без учёта регистра
+(`custom_drinks_user_label_uidx`). Лимит 20 напитков проверяется в клиенте.
+
+### Соответствие объектов приложения и строк БД
+
+`src/lib/db.js` переводит `snake_case` в объекты приложения:
+
+| Приложение | Supabase |
+|---|---|
+| `evening.id`, `startedAt`, `finishedAt` | `id`, `started_at`, `finished_at` |
+| `evening.drinks`, `checklist` | `drinks`, `checklist` (`jsonb`) |
+| `evening.score`, `level`, `levelEmoji`, `levelTitle` | одноимённые колонки |
+| `customDrink.standardVolume`, `weight` | `standard_volume`, `weight` |
+
+`drinks` — массив записей с `typeId`, `presetKey`, `portions`, `addedAt` и, для своих
+напитков, `snapshot` (название, эмодзи, вес, стандартная порция). Снимок позволяет
+удалять и править свои напитки, не ломая старые вечера и историю.
+
+---
+
+## Доступ (RLS)
+
+RLS включён на всех трёх таблицах. Роль `anon` не имеет прав; клиент работает от
+`authenticated`, а `service_role` в браузер не попадает.
+
+| Таблица | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| `profiles` | своя строка | только триггер (`security definer`) | своя строка; ровно одна замена временного `user-XXXXXXXX` | запрещено |
+| `evenings` | свои строки | свой `user_id` | свои строки | свои строки |
+| `custom_drinks` | свои строки | свой `user_id` | свои строки | свои строки |
+
+Дополнительно:
+
+- у `profiles` выдан `UPDATE`, но триггер `profiles_guard_update` запрещает менять
+  `id` и `created_at`, повторную смену имени и зарезервированный префикс `user-`;
+- политики `evenings` и `custom_drinks` проверяют `user_id = auth.uid()` и на
+  `using`, и на `with check`;
+- `revoke all ... from anon, authenticated` закрывает таблицы по умолчанию, затем
+  выдаются только нужные права.
+
+Проверка конфигурации — `supabase/verify.sql`; полный тест доступа двумя аккаунтами —
+вручную в приложении (см. `supabase/README.md`).
+
+---
+
+## Авторизация
+
+### Вход по имени и паролю
+
+Пользователь вводит имя и пароль. Supabase Auth работает с email, поэтому имя
+превращается в технический адрес:
+
+```
+email = "u." + sha256(username.trim().toLowerCase())[0..32] + "@nautro.invalid"
 ```
 
-### CustomDrink (свой напиток)
+Такой email не требует настоящей почты; домен `.invalid` зарезервирован стандартом.
+`Confirm email` в проекте выключен, поэтому после `signUp` сразу приходит сессия.
+Минимальная длина пароля — 6 символов.
 
-```typescript
-interface CustomDrink {
-  id: string             // UUID
-  label: string          // уникальное имя, ≤ 24 символов
-  emoji: string          // один из CUSTOM_EMOJIS (12 штук)
-  standardVolume: number // 10–1000 мл
-  weight: number         // 1 | 1.5 | 2 балла за стандартную порцию
-}
-```
+### Профиль и имя
 
-Список хранится в `nautro:{userId}:customDrinks`, максимум 20 штук на пользователя. При загрузке (`loadCustomDrinks`) проходит санитайз, при изменении вызывается `registerCustomDrinks()` — реестр типов в `config/drinks.js`.
+При регистрации клиент передаёт `options.data.username`; триггер создаёт строку в
+`profiles`. Имя уникально без учёта регистра и после выбора неизменяемо.
 
-### Evening (текущий вечер)
+### Google (опционально)
 
-```typescript
-interface Evening {
-  id: string           // UUID
-  startedAt: number    // timestamp начала вечера
-  finishedAt: number | null // timestamp завершения; null — вечер ещё идёт
-  drinks: Drink[]      // список добавленных напитков
-  checklist: {         // отметки чек-листа по slug
-    [slug: string]: true
-  }
-}
+Код входа через Google готов, но кнопка показывается только если провайдер включён
+в Supabase. Приложение спрашивает `/auth/v1/settings` и смотрит `external.google`.
+Пока провайдер выключен, кнопки нет — чтобы не показывать заведомо нерабочий вход.
 
-interface Drink {
-  id: string           // UUID
-  typeId: string       // 'beer' | … | 'custom:<customId>'
-  presetKey: string    // ключ пресета, напр. 'beer-05' или 'custom-std'
-  volume?: number      // объём порции для своего напитка
-  snapshot?: {         // снимок своего напитка на момент добавления
-    label: string
-    emoji: string
-    weight: number
-    standardVolume: number
-    custom: true
-  }
-  portions: number     // количество (1–20)
-  addedAt: number      // timestamp добавления
-}
-```
+После первого входа через Google у пользователя временное имя `user-XXXXXXXX`.
+`ChooseUsernameScreen` просит придумать имя один раз; SQL-политика и триггер
+разрешают ровно одну замену временного имени. Префикс `user-` зарезервирован.
 
-Для своего напитка `typeId = 'custom:<id>'`, пресет один — `custom-std` с объёмом, равным `standardVolume`. `snapshot` сохраняется и в вечер, и в историю (`finishEvening` копирует его), поэтому удаление или редактирование `CustomDrink` не влияет на старые записи: `drinkInfo()` и `portionValues()` сначала читают снимок, и только потом — реестр типов.
+### Сессия
 
-Завершение вечера не создаёт сразу новый вечер: текущий объект получает `finishedAt`, запись уходит в историю, а экран вечера переключается в состояние «вечер завершён» без прогноза и реплики «Пока трезво». Вкладка «Утро» доступна всегда; чек-лист и солнце по прогрессу активны только при `finishedAt !== null`. Кнопка «Начать новый вечер» создаёт свежий `Evening`.
+`AuthProvider` при старте вызывает `getSession()`; Supabase JS восстанавливает сессию
+из localStorage. `onAuthStateChange` обновляет пользователя при входе, выходе и
+обновлении токена. Пока сессия восстанавливается, показывается экран «Загружаем…».
+`logout()` вызывает `supabase.auth.signOut()` и не удаляет данные пользователя.
 
-### HistoryRecord (завершённый вечер)
+### Старые локальные аккаунты
 
-```typescript
-interface HistoryRecord {
-  id: string           // UUID
-  startedAt: number    // timestamp начала
-  finishedAt: number   // timestamp завершения
-  drinks: Drink[]      // снимок напитков (чек-лист в историю не сохраняется)
-  score: number        // сумма баллов на момент завершения
-  level: number        // номер уровня (1–5)
-  levelEmoji: string   // эмодзи (напр. '🥒')
-  levelTitle: string   // название (напр. 'Огурчик')
-}
-```
+Не удаляются и не переносятся. Локальный режим продолжает работать, если переменные
+окружения не заданы. Автоматической миграции `localStorage` в Supabase нет.
+
+---
+
+## Слой данных и сохранение
+
+Экраны вызывают только функции `src/lib/db.js`:
+
+- `loadWorkspace(userId)` — вечер, история, свои напитки;
+- `saveEvening(userId, evening)` — upsert текущего вечера;
+- `finishEvening(...)` — `finished_at` + снимок `score/level`;
+- `deleteEvening`, `clearHistory`;
+- `saveCustomDrink`, `deleteCustomDrink`.
+
+### Загрузка
+
+`evenings` читаются по `user_id`, сортировка `started_at desc, created_at desc`.
+Последняя строка становится текущим экраном (даже если вечер завершён — так
+сохраняется состояние «вечер завершён» после перезагрузки). История — только строки
+с `finished_at`.
+
+### Запись
+
+- Изменения вечера сохраняются с задержкой 350 мс, чтобы не отправлять запрос на
+  каждый клик.
+- Записи вечера выполняются очередью на пользователя: более позднее сохранение не
+  может обогнать завершение вечера и перезаписать снимок.
+- Перед завершением вечера отложенный таймер отменяется.
+- Удаление записи, очистка истории и удаление своего напитка сначала ждут ответ
+  сервера и только потом меняют состояние UI. Если сервер ответил ошибкой, запись
+  остаётся на месте.
+
+### Статус сохранения
+
+Под шапкой показывается состояние синхронизации:
+
+- «Сохраняем…» — запрос отправлен;
+- «✓ Сохранено» — сервер подтвердил запись (держится ~2,5 с);
+- ошибка — текст и, для отложенного сохранения вечера, кнопка «Повторить».
+
+Введённые значения при ошибке не теряются: вечер остаётся в состоянии React, а
+`CustomDrinkModal` не закрывается, пока сервер не подтвердит сохранение. Повторная
+кнопка «Сохранить» отправляет те же значения ещё раз.
 
 ---
 
 ## Ключи localStorage
 
+В облачном режиме данные приложения в `localStorage` не используются (кроме
+сессии Supabase JS). Ключи ниже относятся к локальному режиму и старым версиям.
+
 | Ключ | Тип | Описание |
-|------|-----|----------|
-| `nautro.users` | `User[]` | Список зарегистрированных пользователей |
-| `nautro.activeUserId` | `string \| null` | ID текущего пользователя (пусто → неавторизован) |
-| `nautro:{userId}:evening` | `Evening` | Текущий вечер пользователя |
-| `nautro:{userId}:history` | `HistoryRecord[]` | История завершённых вечеров (новые сверху) |
-| `nautro:{userId}:customDrinks` | `CustomDrink[]` | Свои напитки пользователя (до 20, только этот браузер) |
-| `nautro.migrated` | `"v1" \| undefined` | Флаг: старые данные учтены |
-| `nautro.evening.v1` *(старый)* | `Evening` | Старый ключ без авторизации (удаляется после миграции) |
+|---|---|---|
+| `nautro.users` | `User[]` | Локальные аккаунты (mock) |
+| `nautro.activeUserId` | `string \| null` | Активный локальный пользователь |
+| `nautro:{userId}:evening` | `Evening` | Текущий вечер в локальном режиме |
+| `nautro:{userId}:history` | `HistoryRecord[]` | История в локальном режиме |
+| `nautro:{userId}:customDrinks` | `CustomDrink[]` | Свои напитки в локальном режиме |
+| `nautro.migrated` | `"v1" \| undefined` | Флаг ручной миграции старых данных |
+| `nautro.evening.v1` *(старый)* | `Evening` | Старый ключ без авторизации; не трогаем |
+
+Старые локальные данные остаются как есть: приложение их не удаляет и не переносит.
 
 ---
 
-## Авторизация и сессия
+## Компоненты и поток
 
-### Как работает
+`App`:
 
-1. **Регистрация:** пользователь вводит имя и пароль → пароль хешируется `SHA-256` → запись в `nautro.users`.
-2. **Вход:** пользователь вводит имя и пароль → хеш сравнивается с сохранённым → при совпадении `activeUserId` записывается.
-3. **Сессия:** после входа `activeUserId` сохраняется в localStorage. При перезагрузке страницы `AuthProvider` читает его и восстанавливает пользователя.
-4. **Выход:** `logout()` → `activeUserId = null` → показывается экран входа. Данные пользователя не удаляются.
-5. **Мульти-таб:** если пользователь выходит в одной вкладке, все остальные вкладки обновляются через `storage`-событие.
+1. ждёт восстановления сессии (`loading`);
+2. без пользователя показывает `AuthScreen`;
+3. если у пользователя нет имени (`needsUsername`) — `ChooseUsernameScreen`;
+4. иначе `AppWithUser` с ключом `user.id`.
 
-### Хранение пароля
+`AppWithUser`:
 
-```
-password → crypto.subtle.digest('SHA-256', text) → hex string
-```
+- загружает `loadWorkspace(userId)`;
+- держит `view`: `evening` | `morning` | `history`;
+- показывает `CustomDrinkModal` и подтверждение выхода;
+- управляет статусом сохранения и повторными попытками.
 
-> ⚠️ **Важно:** SHA-256 в localStorage — это заглушка. Нет соли, нет защиты от rainbow-table. Это UX-имитация, не настоящая криптография. Не используйте настоящие пароли.
-
-### Миграция данных
-
-Если при регистрации найден старый ключ `nautro.evening.v1` с напитками:
-1. В экране входа показывается сообщение: «У тебя остался вечер без аккаунта: N напиток(ов). Перенести в новый профиль?»
-2. После регистрации вечер переносится в `nautro:{userId}:evening`
-3. Старый ключ `nautro.evening.v1` удаляется
-4. Флаг `nautro.migrated = "v1"` ставится
-
----
-
-## Контекст авторизации
-
-`AuthProvider` (в `main.jsx`) оборачивает `App` и предоставляет:
-
-```typescript
-interface AuthContext {
-  user: User | null        // { id, username } или null
-  authenticated: boolean   // true если user не null
-  login(user: User): void  // войти
-  logout(): void           // выйти
-}
-```
-
-### Компоненты
-
-- **`App`** — проверяет `authenticated`. Если false → `AuthScreen`, если true → `AppWithUser`.
-- **`AppWithUser`** — получает `userId` из контекста, загружает evening/history/customDrinks из localStorage с префиксом. Держит `view` (`evening` | `morning` | `history`) и `historyReturnView`, показывает `CustomDrinkModal` и модалку подтверждения выхода.
-- **`AuthScreen`** — форма входа/регистрации, вызывает `login()` из контекста при успехе.
+`AuthScreen` показывает кнопку Google только при `external.google = true`.
+`ChooseUsernameScreen` доступен только OAuth-пользователю с временным именем.
 
 ---
 
 ## Конфиги
 
-Вынесены в `src/config/`:
-
-- **`drinks.js`** — типы напитков (`beer`, `wine`, `champagne`, `cocktail`, `shot`), пресеты объёмов, стандартные объёмы, веса в баллах; константы `MAX_CUSTOM_DRINKS`, `MAX_CUSTOM_LABEL_LENGTH`, `CUSTOM_EMOJIS`, `WEIGHT_OPTIONS`; реестр своих напитков (`registerCustomDrinks`, `getAllDrinkTypes`), преобразование `customType()` и хелперы `makeCustomSnapshot()`, `drinkInfo()`.
-- **`levels.js`** — 5 уровней тяжести (`LEVELS` массив), функция `getLevel(score) → { level, emoji, title, phrase, range }`.
-- **`checklist.js`** — пункты чек-листа по уровням. `getChecklist(level) → [ { id, text } ]`.
-- **`score.js`** — формулы: `portionScore`, `portionValues`, `drinkScore`, `totalScore`, форматирование. `portionValues()` умеет читать снимок своего напитка, поэтому баллы старых записей не зависят от текущего реестра.
+- **`drinks.js`** — типы напитков, пресеты объёмов, веса, реестр своих напитков,
+  `MAX_CUSTOM_DRINKS`, `MAX_CUSTOM_LABEL_LENGTH`, `CUSTOM_EMOJIS`, `WEIGHT_OPTIONS`.
+- **`levels.js`** — 5 уровней (`LEVELS`), `getLevel(score)`.
+- **`checklist.js`** — пункты чек-листа по уровням, `getChecklist(level)`.
+- **`score.js`** — `portionScore`, `portionValues`, `drinkScore`, `totalScore`.
+- **`sunrise.js`** — визуал солнца и confetti.
 
 ---
 
-## Сборка
+## Запуск и сборка
 
 ```bash
-source .tools/env.sh          # локальный Node.js
-npm run build                 # → dist/
-npm run preview               # предпросмотр dist/
-npm run dev                   # dev-сервер (5173)
-npm run storybook             # storybook (6006)
+export PATH="/Users/dayanashovgurova/Desktop/ИДЗ1/.tools/node-v24.21.0-darwin-arm64/bin:$PATH"
+npm run dev            # Vite, обычно http://localhost:5173
+npm run build          # production build в dist/
+npm run preview        # предпросмотр dist/
+npm run storybook      # Storybook, порт 6006
+npm run build-storybook
 ```
+
+Для облачного режима скопировать `.env.example` в `.env.local` и указать
+`VITE_SUPABASE_URL` и публичный ключ (`anon` или `sb_publishable_...`).
+
+Настройка Supabase и Google OAuth — в `supabase/README.md`; принятые решения — в
+`decisions.md`.
 
 ---
 
 ## Ограничения
 
-- Данные хранятся **только в этом браузере** на этом устройстве.
-- Очистка браузера (cookies, localStorage) удаляет все данные.
-- На другом порту / адресе — пустое хранилище.
-- Нет бэкенда, нет синхронизации между устройствами.
-- Свои напитки — до 20 на пользователя, только в этом браузере; удаление своего напитка не трогает снимки в вечерах и истории.
-- Пароли — mock: SHA-256 без соли в localStorage.
+- Нет очереди офлайн-запросов: при ошибке изменения остаются в UI, но после
+  перезагрузки без повторной попытки могут потеряться.
+- Realtime-подписки не используются; данные обновляются при загрузке и действиях.
+- Старые записи `localStorage` не мигрируют в Supabase автоматически.
+- Свои напитки — до 20 на пользователя, лимит проверяется в клиенте.
+- Google-вход требует настройки провайдера в Supabase и Google Cloud; до этого
+  кнопка скрыта.
+- Приложение развлекательное: баллы и уровни условные, это не медицинский совет.

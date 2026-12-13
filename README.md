@@ -7,8 +7,9 @@
 кремовое утро, крупные блоки и кнопки-таблетки, Manrope для заголовков и Inter для текста.
 Плитка прогноза в вечере окрашивается в цвет уровня тяжести.
 
-Текущее состояние, ограничения и следующий шаг — в [NEXT-SESSION.md](NEXT-SESSION.md):
-функции 1–3 готовы, следующим этапом идёт «История вечеров».
+Архитектура и серверный этап — в [ARCHITECTURE.md](ARCHITECTURE.md), решения по
+Supabase — в [decisions.md](decisions.md), настройка проекта — в
+[supabase/README.md](supabase/README.md).
 
 ## Запуск
 
@@ -17,6 +18,10 @@ source .tools/env.sh   # подключает локальный Node.js/npm и�
 npm install            # один раз
 npm run dev            # http://localhost:5173
 ```
+
+Для облачного режима скопируй `.env.example` в `.env.local` и укажи
+`VITE_SUPABASE_URL` и публичный ключ (`anon` или `sb_publishable_...`).
+Без этих переменных приложение работает локально на `localStorage`.
 
 Сборка: `npm run build` (результат в `dist/`), предпросмотр: `npm run preview`.
 
@@ -41,10 +46,16 @@ npm run build-storybook  # статическая сборка в storybook-stat
 - `src/config/levels.js` — 5 уровней утра, пороги, фразы.
 - `src/config/checklist.js` — пункты чек-листа по уровням.
 - `src/lib/score.js` — формула баллов.
-- `src/lib/storage.js` — сохранение текущего вечера в `localStorage` и миграция старых отметок чек-листа.
+- `src/lib/supabase.js`, `src/lib/auth.js`, `src/lib/authContext.jsx` — Supabase Auth,
+  технический email, восстановление сессии и выход.
+- `src/lib/db.js` — единый слой данных: Supabase или `localStorage`, очередь записи вечера.
+- `src/lib/storage.js` — локальный бэкенд и санитайз; используется без переменных окружения.
 - `src/lib/useNightTheme.js` — тёмная тема вечера и возврат к кремовому утру.
-- `src/components/` — экраны «Вечер» и «Утро», форма, список и сводка напитков, чек-лист.
-  Количество порций задаётся степпером «− 1 +» или вводом с клавиатуры (1–20).
+- `src/components/` — экраны «Вечер», «Утро» и «История», вход, выбор имени, форма,
+  список и сводка напитков, чек-лист. Количество порций задаётся степпером «− 1 +»
+  или вводом с клавиатуры (1–20).
+- `supabase/schema.sql`, `supabase/verify.sql`, `supabase/README.md` — схема, проверки
+  конфигурации и настройка проекта.
 - `src/stories/` — истории Storybook и демо-обёртка приложения.
 - `.storybook/` — конфиг Storybook: Vite, тема Mantine, менеджер.
 - `postcss.config.cjs` — PostCSS-пресет Mantine.
@@ -52,7 +63,9 @@ npm run build-storybook  # статическая сборка в storybook-stat
 Шрифты Manrope и Inter лежат в проекте (`@fontsource-variable/*`), поэтому приложение не
 обращается к Google Fonts.
 
-Данные лежат в `localStorage` под ключами `nautro:{userId}:evening`, `nautro:history:{userId}`
-и `nautro:{userId}:customDrinks`; старый ключ `nautro.evening.v1` читается только при миграции.
-Вкладка «Утро» доступна всегда, чек-лист появляется только у завершённого вечера. Автотесты в проект не
-входят: проверочные Playwright-скрипты лежат в `.tools/pw` и не являются частью репозитория.
+Данные облачного режима лежат в Supabase: `profiles`, `evenings`, `custom_drinks`.
+Без переменных окружения — в `localStorage` под ключами `nautro:{userId}:evening`,
+`nautro:{userId}:history` и `nautro:{userId}:customDrinks`. Старые записи в браузере
+не удаляются и не переносятся автоматически. Вкладка «Утро» доступна всегда,
+чек-лист появляется только у завершённого вечера. Автотесты в проект не входят:
+проверочные Playwright-скрипты лежат в `.tools/pw` и не являются частью репозитория.

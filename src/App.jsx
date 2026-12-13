@@ -109,24 +109,60 @@ function AppWithUser({ userId, user }) {
   const { logout: ctxLogout } = useAuth()
   const [workspace, setWorkspace] = useState(null)
   const [loadError, setLoadError] = useState(false)
+  const [syncState, setSyncState] = useState('idle')
   const [syncError, setSyncError] = useState(null)
+  const [retryableSave, setRetryableSave] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [customModal, setCustomModal] = useState({ opened: false, editing: null })
   const [view, setView] = useState('evening')
   const [historyReturnView, setHistoryReturnView] = useState('evening')
   const [confirmingLogout, setConfirmingLogout] = useState(false)
   const savedEveningRef = useRef(null)
+  const saveTimerRef = useRef(null)
+  const savedTimerRef = useRef(null)
+  const eveningRef = useRef(null)
 
   const evening = workspace?.evening
   const history = workspace?.history ?? []
   const customDrinks = workspace?.customDrinks ?? []
+
+  // Вечер для отложенного сохранения: колбэк срабатывает позже рендера,
+  // поэтому читаем актуальное значение из ref, а не из замыкания.
+  eveningRef.current = evening
+
+  function showSaving() {
+    clearTimeout(savedTimerRef.current)
+    setSyncState('saving')
+    setSyncError(null)
+    setRetryableSave(false)
+  }
+
+  function showSaved() {
+    clearTimeout(savedTimerRef.current)
+    setSyncState('saved')
+    setSyncError(null)
+    setRetryableSave(false)
+    // «Сохранено» — это подтверждение после ответа сервера, а не постоянный баннер.
+    savedTimerRef.current = setTimeout(() => setSyncState('idle'), 2500)
+  }
+
+  function showSaveError(message, retryable = false) {
+    clearTimeout(savedTimerRef.current)
+    setSyncState('error')
+    setSyncError(message)
+    setRetryableSave(retryable)
+  }
 
   // Загружаем рабочий набор один раз на пользователя (и по кнопке «повторить»).
   useEffect(() => {
     let active = true
     setWorkspace(null)
     setLoadError(false)
+    setSyncState('idle')
     setSyncError(null)
+    setRetryableSave(false)
+    clearTimeout(saveTimerRef.current)
+    clearTimeout(savedTimerRef.current)
     savedEveningRef.current = null
 
     loadWorkspace(userId)
@@ -142,7 +178,15 @@ function AppWithUser({ userId, user }) {
     }
   }, [userId, reloadKey])
 
+  useEffect(() => {
+    return () => {
+      clearTimeout(saveTimerRef.current)
+      clearTimeout(savedTimerRef.current)
+    }
+  }, [])
+
   // Сохраняем вечер с небольшой задержкой, чтобы не отправлять запрос на каждый клик.
+  // «Сохранено» показываем только после успешного ответа сервера.
   useEffect(() => {
     if (!evening) return
 
@@ -153,21 +197,41 @@ function AppWithUser({ userId, user }) {
       savedEveningRef.current = serialized
       return
     }
-    if (savedEveningRef.current === serialized) return
+    // Значение вернулось к уже сохранённому: запрос не нужен.
+    // Если до этого показывали «Сохраняем…», снимаем статус, иначе он зависнет.
+    if (savedEveningRef.current === serialized) {
+      setSyncState((prev) => (prev === 'saving' ? 'idle' : prev))
+      return
+    }
 
-    const timer = setTimeout(() => {
+    showSaving()
+    saveTimerRef.current = setTimeout(() => {
       saveEvening(userId, evening)
         .then(() => {
           savedEveningRef.current = serialized
-          setSyncError(null)
+          // Если за время запроса добавили ещё напиток, не прячем «Сохраняем…».
+          if (JSON.stringify(eveningRef.current) === serialized) showSaved()
         })
         .catch(() => {
-          setSyncError('Не удалось сохранить вечер. Проверь соединение.')
+          showSaveError('Не удалось сохранить вечер. Проверь соединение.', true)
         })
     }, 350)
 
-    return () => clearTimeout(timer)
+    return () => clearTimeout(saveTimerRef.current)
   }, [userId, evening])
+
+  // Ручной повтор для отложенного сохранения: значения вечера никуда не делись.
+  async function retrySaveEvening() {
+    if (!workspace) return
+    showSaving()
+    try {
+      await saveEvening(userId, workspace.evening)
+      savedEveningRef.current = JSON.stringify(workspace.evening)
+      showSaved()
+    } catch {
+      showSaveError('Не удалось сохранить вечер. Проверь соединение.', true)
+    }
+  }
 
   // Свои напитки регистрируются в общем реестре типов.
   useEffect(() => {
@@ -189,28 +253,38 @@ function AppWithUser({ userId, user }) {
 
   async function handleFinishEvening() {
     if (!workspace) return
+    // Отложенное сохранение не должно прийти после завершения и перезаписать снимок.
+    clearTimeout(saveTimerRef.current)
+    showSaving()
     try {
       const record = await finishEvening(userId, workspace.evening, score, level)
-      updateWorkspace((prev) => ({
-        ...prev,
-        evening: {
+      updateWorkspace((prev) => {
+        const finished = {
           ...prev.evening,
           finishedAt: record.finishedAt,
           score: record.score,
           level: record.level,
           levelEmoji: record.levelEmoji,
           levelTitle: record.levelTitle,
-        },
-        history: [record, ...prev.history.filter((item) => item.id !== record.id)],
-      }))
-      setSyncError(null)
+        }
+        // Снимок уже записан finishEvening — отложенное сохранение этого же
+        // состояния не нужно, иначе после «Сохранено» снова мелькнёт «Сохраняем…».
+        savedEveningRef.current = JSON.stringify(finished)
+        return {
+          ...prev,
+          evening: finished,
+          history: [record, ...prev.history.filter((item) => item.id !== record.id)],
+        }
+      })
+      showSaved()
       setHistoryReturnView('evening')
     } catch {
-      setSyncError('Не удалось завершить вечер. Проверь соединение.')
+      showSaveError('Не удалось завершить вечер. Проверь соединение.')
     }
   }
 
   async function handleDeleteRecord(recordId) {
+    showSaving()
     try {
       await deleteEvening(userId, recordId)
       updateWorkspace((prev) => ({
@@ -219,13 +293,14 @@ function AppWithUser({ userId, user }) {
         // Если удалили вечер, который сейчас открыт, начинаем новый.
         evening: prev.evening.id === recordId ? createEvening() : prev.evening,
       }))
-      setSyncError(null)
+      showSaved()
     } catch {
-      setSyncError('Не удалось удалить запись. Проверь соединение.')
+      showSaveError('Не удалось удалить запись. Проверь соединение.')
     }
   }
 
   async function handleClearHistory() {
+    showSaving()
     try {
       const deletedIds = await clearHistory(userId)
       updateWorkspace((prev) => ({
@@ -233,9 +308,9 @@ function AppWithUser({ userId, user }) {
         history: [],
         evening: deletedIds.includes(prev.evening.id) ? createEvening() : prev.evening,
       }))
-      setSyncError(null)
+      showSaved()
     } catch {
-      setSyncError('Не удалось очистить историю. Проверь соединение.')
+      showSaveError('Не удалось очистить историю. Проверь соединение.')
     }
   }
 
@@ -252,6 +327,10 @@ function AppWithUser({ userId, user }) {
   async function handleSaveCustomDrink(draft) {
     const saved = draft.id ? { ...draft } : makeCustomDrink(draft)
 
+    // Модалка закроется только после ответа сервера. При ошибке она остаётся
+    // открытой, а введённые значения — в форме, чтобы можно было повторить.
+    await saveCustomDrink(userId, saved)
+
     updateWorkspace((prev) => {
       const exists = prev.customDrinks.some((item) => item.id === saved.id)
       return {
@@ -262,26 +341,20 @@ function AppWithUser({ userId, user }) {
       }
     })
     setCustomModal({ opened: false, editing: null })
-
-    try {
-      await saveCustomDrink(userId, saved)
-      setSyncError(null)
-    } catch {
-      setSyncError('Не удалось сохранить свой напиток. Проверь соединение.')
-    }
+    showSaved()
   }
 
   async function handleDeleteCustomDrink(id) {
-    updateWorkspace((prev) => ({
-      ...prev,
-      customDrinks: prev.customDrinks.filter((item) => item.id !== id),
-    }))
-
+    showSaving()
     try {
       await deleteCustomDrink(userId, id)
-      setSyncError(null)
+      updateWorkspace((prev) => ({
+        ...prev,
+        customDrinks: prev.customDrinks.filter((item) => item.id !== id),
+      }))
+      showSaved()
     } catch {
-      setSyncError('Не удалось удалить свой напиток. Проверь соединение.')
+      showSaveError('Не удалось удалить свой напиток. Проверь соединение.')
     }
   }
 
@@ -364,10 +437,34 @@ function AppWithUser({ userId, user }) {
           />
         )}
 
-        {syncError && (
-          <Text c="#C83737" fz={13} ta="center" role="alert">
-            {syncError}
-          </Text>
+        {syncState !== 'idle' && (
+          <Group justify="center" gap={6} mb={8} role="status" aria-live="polite">
+            {syncState === 'saving' && (
+              <>
+                <Loader size={12} color="grape" />
+                <Text fz={13} c="ink.5">
+                  Сохраняем…
+                </Text>
+              </>
+            )}
+            {syncState === 'saved' && (
+              <Text fz={13} fw={500} c="#1F7A4D">
+                ✓ Сохранено
+              </Text>
+            )}
+            {syncState === 'error' && (
+              <>
+                <Text fz={13} c="#C83737" role="alert">
+                  {syncError}
+                </Text>
+                {retryableSave && (
+                  <Button variant="subtle" size="xs" h={26} px={8} color="grape" onClick={retrySaveEvening}>
+                    Повторить
+                  </Button>
+                )}
+              </>
+            )}
+          </Group>
         )}
 
         <main>

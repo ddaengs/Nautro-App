@@ -22,14 +22,15 @@ where schemaname = 'public'
   and tablename in ('profiles', 'evenings', 'custom_drinks')
 order by tablename, policyname;
 
--- 2b. Права на profiles. Ожидаем SELECT и UPDATE только колонки username
---     у authenticated; у anon — пусто.
-select grantee, privilege_type, column_name
-from information_schema.column_privileges
+-- 2b. Права на profiles. У authenticated — SELECT и UPDATE на таблицу,
+--     у anon — пусто. Менять что-либо, кроме однократной смены временного
+--     имени, запрещает триггер profiles_guard_update.
+select grantee, privilege_type
+from information_schema.table_privileges
 where table_schema = 'public'
   and table_name = 'profiles'
   and grantee in ('anon', 'authenticated')
-order by grantee, privilege_type, column_name;
+order by grantee, privilege_type;
 
 -- 3. Индексы. Ожидаем уникальные индексы по имени и открытому вечеру.
 select tablename, indexname, indexdef
@@ -52,11 +53,13 @@ where connamespace = 'public'::regnamespace
   )
 order by table_name, conname;
 
--- 5. Триггер на auth.users.
+-- 5. Триггеры. Ожидаем on_auth_user_created на auth.users и
+--    profiles_guard_update на public.profiles.
 select tgname, tgrelid::regclass as table_name, tgenabled
 from pg_trigger
-where tgrelid = 'auth.users'::regclass
-  and not tgisinternal;
+where not tgisinternal
+  and tgrelid in ('auth.users'::regclass, 'public.profiles'::regclass)
+order by table_name, tgname;
 
 -- 6. Данные. Сразу после создания все три счётчика должны быть 0.
 select
