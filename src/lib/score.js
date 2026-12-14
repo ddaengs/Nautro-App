@@ -2,7 +2,8 @@ import { getDrinkType, getPreset } from '../config/drinks.js'
 
 export const round = (value, digits = 2) => {
   const factor = 10 ** digits
-  return Math.round(value * factor) / factor
+  // epsilon компенсирует двоичное представление (например 1.005 * 100).
+  return Math.round((value + Number.EPSILON) * factor) / factor
 }
 
 // Баллы за одну порцию выбранного пресета.
